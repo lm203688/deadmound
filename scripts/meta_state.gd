@@ -14,11 +14,44 @@ var best_time := 0.0
 var best_kills := 0
 var last_character := "ash_keeper"
 var last_arena := "dead_mound"
+var best_depth := 0
+var seen_onboarding := false
+const DEFAULT_SETTINGS := {
+	"reduce_motion": false,
+	"high_contrast": false,
+	"large_hud": false,
+	"haptics": true,
+	"sound_on": true,
+}
+var settings: Dictionary = DEFAULT_SETTINGS.duplicate()
 
 
 func _init() -> void:
 	for b in Data.TALENT_BRANCHES:
 		talent_ranks[b["id"]] = 0
+
+
+func endless_unlocked() -> bool:
+	return victories >= 1
+
+
+func get_setting(key: String) -> bool:
+	if not DEFAULT_SETTINGS.has(key):
+		return false
+	return bool(settings.get(key, DEFAULT_SETTINGS[key]))
+
+
+func set_setting(key: String, value: bool) -> bool:
+	if not DEFAULT_SETTINGS.has(key):
+		return false
+	settings[key] = value
+	save()
+	return true
+
+
+func mark_onboarding_seen() -> void:
+	seen_onboarding = true
+	save()
 
 
 func talent_rank(branch_id: String) -> int:
@@ -95,8 +128,10 @@ func unlocked_arena_count() -> int:
 	return n
 
 
-func record_run(win: bool, run_time: float, shards_gain: int, kills: int, character_id: String, arena_id: String = "dead_mound") -> void:
+func record_run(win: bool, run_time: float, shards_gain: int, kills: int, character_id: String, arena_id: String = "dead_mound", deep_layer: int = 0) -> void:
 	runs += 1
+	if deep_layer > best_depth:
+		best_depth = deep_layer
 	if win:
 		victories += 1
 	shards += max(0, shards_gain)
@@ -123,6 +158,9 @@ func to_dict() -> Dictionary:
 		"best_kills": best_kills,
 		"last_character": last_character,
 		"last_arena": last_arena,
+		"best_depth": best_depth,
+		"seen_onboarding": seen_onboarding,
+		"settings": settings.duplicate(),
 	}
 
 
@@ -145,6 +183,14 @@ func from_dict(data: Dictionary) -> void:
 	last_character = lc if is_char_unlocked(lc) else "ash_keeper"
 	var la: String = str(data.get("last_arena", "dead_mound"))
 	last_arena = la if arena_unlocked(la) else "dead_mound"
+	best_depth = max(0, int(data.get("best_depth", 0)))
+	seen_onboarding = bool(data.get("seen_onboarding", false))
+	settings = DEFAULT_SETTINGS.duplicate()
+	var saved_settings: Variant = data.get("settings", {})
+	if typeof(saved_settings) == TYPE_DICTIONARY:
+		for k in DEFAULT_SETTINGS.keys():
+			if saved_settings.has(k):
+				settings[k] = bool(saved_settings[k])
 
 
 func save() -> bool:
@@ -182,4 +228,7 @@ func reset() -> void:
 	best_kills = 0
 	last_character = "ash_keeper"
 	last_arena = "dead_mound"
+	best_depth = 0
+	seen_onboarding = false
+	settings = DEFAULT_SETTINGS.duplicate()
 	save()

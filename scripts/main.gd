@@ -31,6 +31,13 @@ var current_seed := 0
 var result_recorded := false
 var capture_mode := false
 var sound_on := true
+var endless_mode := false
+var reduce_motion := false
+var high_contrast := false
+var large_hud := false
+var haptics_on := true
+var shake := 0.0
+var hitstop := 0.0
 var anim_time := 0.0
 var hint_timer := 0.0
 var last_move_dir := Vector2.ZERO
@@ -61,6 +68,8 @@ var hint_label: Label
 var menu_daily_btn: Button
 var menu_talents_btn: Button
 var menu_sound_btn: Button
+var menu_settings_btn: Button
+var menu_endless_btn: Button
 var menu_record_label: Label
 var menu_shards_label: Label
 var toast_tween: Tween
@@ -70,6 +79,11 @@ var drag_start := Vector2.ZERO
 var drag_vec := Vector2.ZERO
 
 var sfx_players: Dictionary = {}
+var music_player: AudioStreamPlayer
+var heat_layer: CanvasLayer
+var heat_rect: ColorRect
+var heat_mat: ShaderMaterial
+var heat_intensity := 0.0
 
 
 func _ready() -> void:
@@ -82,13 +96,23 @@ func _ready() -> void:
 		meta.load_save()
 	selected_char = meta.last_character if meta.is_char_unlocked(meta.last_character) else "ash_keeper"
 	selected_arena = meta.last_arena if meta.arena_unlocked(meta.last_arena) else "dead_mound"
+	sound_on = meta.get_setting("sound_on")
+	reduce_motion = meta.get_setting("reduce_motion")
+	high_contrast = meta.get_setting("high_contrast")
+	large_hud = meta.get_setting("large_hud")
+	haptics_on = meta.get_setting("haptics")
+	AudioServer.set_bus_mute(0, not sound_on)
 	_setup_audio()
 	arena = ArenaView.new()
 	arena.main = self
 	add_child(arena)
+	_build_heat_haze()
 	_build_ui_layer()
+	_apply_settings()
 	_refresh_menu()
 	_back_to_menu()
+	if not capture_mode and not meta.seen_onboarding:
+		_open_onboarding()
 	if not get_viewport().size_changed.is_connected(_on_viewport_resized):
 		get_viewport().size_changed.connect(_on_viewport_resized)
 	set_process(true)
@@ -234,6 +258,91 @@ func _setup_audio() -> void:
 			pl.volume_db = -6.0
 			add_child(pl)
 			sfx_players[key] = pl
+	var mpath := "res://assets/audio/music_night.wav"
+	if ResourceLoader.exists(mpath):
+		var st = load(mpath)
+		if st is AudioStreamWAV:
+			st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			st.loop_begin = 0
+			st.loop_end = int(st.get_length() * float(st.mix_rate))
+		music_player = AudioStreamPlayer.new()
+		music_player.stream = st
+		music_player.volume_db = -13.0
+		add_child(music_player)
+		music_player.play()
+
+
+func _build_heat_haze() -> void:
+	heat_layer = CanvasLayer.new()
+	heat_layer.layer = 1
+	add_child(heat_layer)
+	heat_rect = ColorRect.new()
+	heat_rect.anchor_left = 0.0
+	heat_rect.anchor_top = 0.0
+	heat_rect.anchor_right = 1.0
+	heat_rect.anchor_bottom = 1.0
+	heat_rect.offset_left = 0.0
+	heat_rect.offset_top = 0.0
+	heat_rect.offset_right = 0.0
+	heat_rect.offset_bottom = 0.0
+	heat_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh_path := "res://assets/heat_haze.gdshader"
+	if ResourceLoader.exists(sh_path):
+		heat_mat = ShaderMaterial.new()
+		heat_mat.shader = load(sh_path)
+		heat_mat.set_shader_parameter("intensity", 0.0)
+		heat_mat.set_shader_parameter("t", 0.0)
+		heat_rect.material = heat_mat
+	heat_rect.visible = false
+	heat_layer.add_child(heat_rect)
+
+
+func _setting_value(key: String) -> bool:
+	match key:
+		"reduce_motion":
+			return reduce_motion
+		"high_contrast":
+			return high_contrast
+		"large_hud":
+			return large_hud
+		"haptics":
+			return haptics_on
+		"sound_on":
+			return sound_on
+	return false
+
+
+func _apply_settings() -> void:
+	AudioServer.set_bus_mute(0, not sound_on)
+	if hp_text == null:
+		return
+	var bump: int = 3 if large_hud else 0
+	var specs: Array = [
+		[hp_text, 9], [echo_text, 8], [timer_label, 24], [level_label, 9],
+		[kills_label, 9], [boss_name_label, 10], [toast_label, 15],
+		[passives_label, 9], [weapons_label, 9], [hint_label, 9],
+	]
+	for sp in specs:
+		var l: Label = sp[0]
+		if l != null:
+			l.add_theme_font_size_override("font_size", int(sp[1]) + bump)
+	if pause_btn != null:
+		pause_btn.add_theme_font_size_override("font_size", 12 + bump)
+	if arena != null:
+		arena.queue_redraw()
+
+
+func _vibrate(ms: int) -> void:
+	if not haptics_on or reduce_motion:
+		return
+	if OS.has_feature("mobile"):
+		Input.vibrate_handheld(ms)
+
+
+func _add_shake(amount: float) -> void:
+	if reduce_motion:
+		return
+	shake = max(shake, amount)
 
 
 func _sfx(key: String, pitch: float = 1.0, vol: float = 0.0) -> void:
@@ -251,6 +360,7 @@ func _sfx(key: String, pitch: float = 1.0, vol: float = 0.0) -> void:
 
 func _build_ui_layer() -> void:
 	ui_layer = CanvasLayer.new()
+	ui_layer.layer = 2
 	add_child(ui_layer)
 	_build_hud()
 	_build_menu()
@@ -475,8 +585,16 @@ func _build_menu() -> void:
 	menu_talents_btn.pressed.connect(_on_talents_pressed)
 	vbox.add_child(menu_talents_btn)
 
+	menu_endless_btn = Button.new()
+	menu_endless_btn.text = "ENDLESS NIGHT  ·  WIN ONCE TO UNLOCK"
+	menu_endless_btn.custom_minimum_size = Vector2(0, 40)
+	menu_endless_btn.focus_mode = Control.FOCUS_NONE
+	_style_button(menu_endless_btn, 11)
+	menu_endless_btn.pressed.connect(_on_endless_pressed)
+	vbox.add_child(menu_endless_btn)
+
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(row)
 	var howto_btn := Button.new()
@@ -484,15 +602,23 @@ func _build_menu() -> void:
 	howto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	howto_btn.custom_minimum_size = Vector2(0, 38)
 	howto_btn.focus_mode = Control.FOCUS_NONE
-	_style_button(howto_btn, 10)
+	_style_button(howto_btn, 9)
 	howto_btn.pressed.connect(_on_howto_pressed)
 	row.add_child(howto_btn)
+	menu_settings_btn = Button.new()
+	menu_settings_btn.text = "SETTINGS"
+	menu_settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_settings_btn.custom_minimum_size = Vector2(0, 38)
+	menu_settings_btn.focus_mode = Control.FOCUS_NONE
+	_style_button(menu_settings_btn, 9)
+	menu_settings_btn.pressed.connect(_on_settings_pressed)
+	row.add_child(menu_settings_btn)
 	menu_sound_btn = Button.new()
 	menu_sound_btn.text = "SOUND: ON"
 	menu_sound_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu_sound_btn.custom_minimum_size = Vector2(0, 38)
 	menu_sound_btn.focus_mode = Control.FOCUS_NONE
-	_style_button(menu_sound_btn, 10)
+	_style_button(menu_sound_btn, 9)
 	menu_sound_btn.pressed.connect(_on_sound_pressed)
 	row.add_child(menu_sound_btn)
 
@@ -520,6 +646,7 @@ func _refresh_menu() -> void:
 	menu_shards_label.text = "SHARDS %d  ·  TALENT RANK %d / 60" % [meta.shards, meta.total_talent_rank()]
 	menu_talents_btn.text = "ECHO TALENTS  ·  %d SHARDS" % meta.shards
 	menu_sound_btn.text = "SOUND: ON" if sound_on else "SOUND: OFF"
+	menu_endless_btn.text = ("ENDLESS NIGHT  ·  BEST DEPTH %d" % meta.best_depth) if meta.endless_unlocked() else "ENDLESS NIGHT  ·  WIN ONCE TO UNLOCK"
 	var date_text: String = Time.get_date_string_from_system(false)
 	menu_daily_btn.text = "DAILY NIGHT  ·  " + date_text
 
@@ -534,6 +661,9 @@ func _back_to_menu() -> void:
 	drag_active = false
 	drag_vec = Vector2.ZERO
 	last_move_dir = Vector2.ZERO
+	endless_mode = false
+	shake = 0.0
+	hitstop = 0.0
 	overlay_root.visible = false
 	hud_root.visible = false
 	menu_root.visible = true
@@ -555,7 +685,9 @@ func _start_run(seed_override: int = -1, force_daily: bool = false) -> void:
 	if not meta.arena_unlocked(selected_arena):
 		selected_arena = "dead_mound"
 	run = RunScript.new()
-	run.start_run(current_seed, selected_char, meta.bonuses(), selected_arena)
+	run.start_run(current_seed, selected_char, meta.bonuses(), selected_arena, endless_mode)
+	shake = 0.0
+	hitstop = 0.0
 	mode = "playing"
 	overlay_kind = ""
 	result_recorded = false
@@ -570,24 +702,38 @@ func _start_run(seed_override: int = -1, force_daily: bool = false) -> void:
 	_refresh_hud(true)
 	if force_daily:
 		_show_toast("DAILY NIGHT  ·  " + Time.get_date_string_from_system(false), 2.2)
+	elif endless_mode:
+		_show_toast("ENDLESS NIGHT BEGINS", 2.0)
 	else:
 		_show_toast("THE NIGHT BEGINS", 1.8)
 	_sfx("levelup", 0.8, -4.0)
 
 
-func debug_start_run(run_seed: int, char_id: String = "ash_keeper", arena_id: String = "dead_mound") -> void:
+func debug_start_run(run_seed: int, char_id: String = "ash_keeper", arena_id: String = "dead_mound", endless: bool = false) -> void:
 	selected_char = char_id
 	selected_arena = arena_id if Data.ARENAS.has(arena_id) else "dead_mound"
+	endless_mode = endless
 	if not meta.is_char_unlocked(selected_char):
 		meta.unlocked_characters.append(selected_char)
 	_start_run(run_seed, false)
 
 
 func _on_play_pressed() -> void:
+	endless_mode = false
+	_open_arenas()
+
+
+func _on_endless_pressed() -> void:
+	if not meta.endless_unlocked():
+		_sfx("hurt", 0.8, -6.0)
+		_show_toast("WIN ONCE TO UNLOCK ENDLESS NIGHT", 1.8)
+		return
+	endless_mode = true
 	_open_arenas()
 
 
 func _on_daily_pressed() -> void:
+	endless_mode = false
 	selected_char = meta.last_character if meta.is_char_unlocked(meta.last_character) else "ash_keeper"
 	_start_run(-1, true)
 
@@ -600,10 +746,43 @@ func _on_howto_pressed() -> void:
 	_open_howto()
 
 
+func _on_settings_pressed() -> void:
+	_open_settings()
+
+
 func _on_sound_pressed() -> void:
 	sound_on = not sound_on
-	AudioServer.set_bus_mute(0, not sound_on)
+	meta.set_setting("sound_on", sound_on)
+	_apply_settings()
 	_refresh_menu()
+	if mode == "settings":
+		_open_settings()
+
+
+func _toggle_setting(key: String) -> void:
+	match key:
+		"reduce_motion":
+			reduce_motion = not reduce_motion
+			meta.set_setting("reduce_motion", reduce_motion)
+		"high_contrast":
+			high_contrast = not high_contrast
+			meta.set_setting("high_contrast", high_contrast)
+		"large_hud":
+			large_hud = not large_hud
+			meta.set_setting("large_hud", large_hud)
+		"haptics":
+			haptics_on = not haptics_on
+			meta.set_setting("haptics", haptics_on)
+		"sound_on":
+			sound_on = not sound_on
+			meta.set_setting("sound_on", sound_on)
+		_:
+			return
+	_apply_settings()
+	_refresh_menu()
+	_sfx("pickup", 1.0, -4.0)
+	if mode == "settings":
+		_open_settings()
 
 
 func _on_pause_pressed() -> void:
@@ -635,6 +814,14 @@ func _open_pause() -> void:
 	_style_button(resume_btn, 14, true)
 	resume_btn.pressed.connect(_resume_run)
 	v.add_child(resume_btn)
+	if run.endless:
+		var bank_btn := Button.new()
+		bank_btn.text = "BANK SHARDS & END"
+		bank_btn.custom_minimum_size = Vector2(0, 46)
+		bank_btn.focus_mode = Control.FOCUS_NONE
+		_style_button(bank_btn, 14, true)
+		bank_btn.pressed.connect(_on_bank_endless)
+		v.add_child(bank_btn)
 	var restart_btn := Button.new()
 	restart_btn.text = "RESTART RUN"
 	restart_btn.custom_minimum_size = Vector2(0, 42)
@@ -649,6 +836,13 @@ func _open_pause() -> void:
 	_style_button(quit_btn, 12)
 	quit_btn.pressed.connect(_back_to_menu)
 	v.add_child(quit_btn)
+
+
+func _on_bank_endless() -> void:
+	if run == null or not run.endless or run.ended:
+		return
+	run.bank_endless()
+	_finish_run()
 
 
 func _resume_run() -> void:
@@ -724,21 +918,26 @@ func _finish_run() -> void:
 	mode = "result"
 	drag_active = false
 	drag_vec = Vector2.ZERO
+	shake = 0.0
+	hitstop = 0.0
 	if not result_recorded:
 		result_recorded = true
-		meta.record_run(run.victory, run.time, run.shards_earned, run.kills, selected_char, selected_arena)
+		meta.record_run(run.victory, run.time, run.shards_earned, run.kills, selected_char, selected_arena, run.deep_layer)
 		_refresh_menu()
 		_sfx("victory" if run.victory else "hurt", 0.9, 0.0)
 	_open_result()
 
 
 func _open_result() -> void:
-	var v := _show_overlay_base("VICTORY" if run.victory else "THE NIGHT CLAIMS YOU")
 	var win: bool = run.victory
-	var sub := _make_label(
-		"Dawn breaks over the Dead Mound. The Watcher is ash." if win else "The mound keeps what it takes. Rise again.",
-		10, C_EMBER_HOT if win else C_MUTED
-	)
+	var title_text := "VICTORY" if win else "THE NIGHT CLAIMS YOU"
+	if run.endless:
+		title_text = "DESCENT BANKED" if win else "THE DESCENT ENDS"
+	var v := _show_overlay_base(title_text)
+	var sub_text := "Dawn breaks over the Dead Mound. The Watcher is ash." if win else "The mound keeps what it takes. Rise again."
+	if run.endless:
+		sub_text = ("Shards banked at layer %d. The mound keeps the rest." % run.deep_layer) if win else ("Layer %d claimed. Shards are still paid for the fall." % run.deep_layer)
+	var sub := _make_label(sub_text, 10, C_EMBER_HOT if win else C_MUTED)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(sub)
@@ -756,6 +955,9 @@ func _open_result() -> void:
 		["SHARDS EARNED", "+%d" % run.shards_earned],
 		["SHARDS TOTAL", str(meta.shards)],
 	]
+	if run.endless:
+		rows.append(["DEEP LAYER", str(run.deep_layer)])
+		rows.append(["BEST DEPTH", str(meta.best_depth)])
 	for row in rows:
 		var k := _make_label(str(row[0]), 10, C_MUTED)
 		grid.add_child(k)
@@ -790,8 +992,9 @@ func _on_run_again() -> void:
 
 func _open_arenas() -> void:
 	mode = "arenas"
-	var v := _show_overlay_base("CHOOSE AN ARENA")
-	var sub := _make_label("Win runs to descend deeper. Each arena hunts differently.", 9, C_MUTED)
+	var v := _show_overlay_base("ENDLESS NIGHT  ·  CHOOSE ARENA" if endless_mode else "CHOOSE AN ARENA")
+	var sub_text := "Win runs to descend deeper. Each arena hunts differently." if not endless_mode else "Beat the first night, then every felled Watcher deepens the mound. Death still pays shards."
+	var sub := _make_label(sub_text, 9, C_MUTED)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(sub)
@@ -812,7 +1015,10 @@ func _open_arenas() -> void:
 		var mod_text: String = " · ".join(mods) if mods.size() > 0 else "A BALANCED NIGHT"
 		var status := ""
 		if unlocked:
-			status = "CURRENT  ·  TAP TO DESCEND" if aid == selected_arena else "TAP TO DESCEND"
+			if endless_mode:
+				status = "CURRENT  ·  TAP FOR ENDLESS" if aid == selected_arena else "TAP FOR ENDLESS"
+			else:
+				status = "CURRENT  ·  TAP TO DESCEND" if aid == selected_arena else "TAP TO DESCEND"
 		else:
 			status = "LOCKED  ·  WIN %d RUN%s TO UNLOCK" % [int(a["unlock_wins"]), "" if int(a["unlock_wins"]) == 1 else "S"]
 		var b := Button.new()
@@ -849,7 +1055,7 @@ func _open_characters() -> void:
 	mode = "characters"
 	var v := _show_overlay_base("CHOOSE A KEEPER")
 	var ar: Dictionary = Data.arena_by_id(selected_arena)
-	var arena_lbl := _make_label("ARENA  ·  %s" % str(ar["name"]).to_upper(), 10, C_TEAL)
+	var arena_lbl := _make_label(("ENDLESS  ·  %s" if endless_mode else "ARENA  ·  %s") % str(ar["name"]).to_upper(), 10, C_TEAL)
 	arena_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(arena_lbl)
 	var shard_lbl := _make_label("SHARDS  %d" % meta.shards, 10, C_EMBER_HOT)
@@ -960,6 +1166,8 @@ func _open_howto() -> void:
 		"• Fell the Watcher, or outlast the night until 8:00.\n" +
 		"• Seven base arms, each with an evolution. Chain lightning, returning axes and radial volleys reward mixing passives like Grit and Tide.\n" +
 		"• Win runs to unlock four arenas and six Keepers. Shards buy permanent talents.\n" +
+		"• Endless Night unlocks after your first win: after 8:00 the mound deepens every time you fell a Watcher. Pause to bank your shards.\n" +
+		"• Settings holds Reduce Motion, High Contrast, Large HUD and Haptics.\n" +
 		"• Daily Night uses the same seed for every keeper on the same date.",
 		10, C_CREAM
 	)
@@ -976,6 +1184,69 @@ func _open_howto() -> void:
 	_style_button(back, 12, true)
 	back.pressed.connect(_back_to_menu)
 	v.add_child(back)
+
+
+func _open_settings() -> void:
+	mode = "settings"
+	var v := _show_overlay_base("SETTINGS")
+	var sub := _make_label("Comfort options are saved between nights.", 9, C_MUTED)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sub)
+	var rows: Array = [
+		["reduce_motion", "REDUCE MOTION", "No screen shake, hit-stop or heat haze."],
+		["high_contrast", "HIGH CONTRAST", "Bright outlines on enemies, shots and embers."],
+		["large_hud", "LARGE HUD", "Bigger HUD text on small screens."],
+		["haptics", "HAPTICS", "Short vibrations on hits and bosses."],
+		["sound_on", "SOUND", "Night music and sound effects."],
+	]
+	for row in rows:
+		var key: String = str(row[0])
+		var on: bool = _setting_value(key)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(0, 42)
+		b.focus_mode = Control.FOCUS_NONE
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.text = "%s: %s\n%s" % [str(row[1]), "ON" if on else "OFF", str(row[2])]
+		_style_button(b, 9, on)
+		b.pressed.connect(_toggle_setting.bind(key))
+		v.add_child(b)
+	var back := Button.new()
+	back.text = "BACK"
+	back.custom_minimum_size = Vector2(0, 38)
+	back.focus_mode = Control.FOCUS_NONE
+	_style_button(back, 11)
+	back.pressed.connect(_back_to_menu)
+	v.add_child(back)
+
+
+func _open_onboarding() -> void:
+	mode = "onboarding"
+	var v := _show_overlay_base("THE MOUND REMEMBERS")
+	var body := _make_label(
+		"• Drag on the arena to move (WASD / arrows on desktop).\n" +
+		"• Your arms strike on their own. Gather embers to level up.\n" +
+		"• Each level offers one of three gifts; pair arms with passives to evolve them.\n" +
+		"• Fill the Echo bar to loose the Echo Tide.\n" +
+		"• Survive 8:00. Three bosses bar the way.\n" +
+		"• Win once to unlock deeper arenas, five more Keepers and Endless Night.",
+		10, C_CREAM
+	)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_constant_override("line_spacing", 3)
+	v.add_child(body)
+	var go := Button.new()
+	go.text = "ENTER THE MOUND"
+	go.custom_minimum_size = Vector2(0, 44)
+	go.focus_mode = Control.FOCUS_NONE
+	_style_button(go, 13, true)
+	go.pressed.connect(_dismiss_onboarding)
+	v.add_child(go)
+
+
+func _dismiss_onboarding() -> void:
+	meta.mark_onboarding_seen()
+	_back_to_menu()
 
 
 func _show_overlay_base(title_text: String) -> VBoxContainer:
@@ -1038,18 +1309,38 @@ func _show_toast(text: String, duration: float = 1.6) -> void:
 
 func _process(delta: float) -> void:
 	anim_time += delta
+	if shake > 0.0:
+		shake = max(0.0, shake - delta * 26.0)
+	var want_heat: float = 0.0
+	if run != null and mode in ["playing", "levelup", "paused"] and not reduce_motion:
+		if Data.surge_active(run.time):
+			want_heat = 1.0
+		elif run.endless and run.deep_layer > 0:
+			want_heat = 0.55
+	heat_intensity = move_toward(heat_intensity, want_heat, delta * 2.4)
+	if heat_mat != null:
+		heat_mat.set_shader_parameter("intensity", heat_intensity)
+		heat_mat.set_shader_parameter("t", anim_time)
+	if heat_rect != null:
+		heat_rect.visible = heat_intensity > 0.01
+	if music_player != null:
+		var heat_pitch: float = clampf(float(run.kills) / 300.0, 0.0, 1.0) if run != null else 0.0
+		music_player.pitch_scale = 1.0 + heat_pitch * 0.2
 	if run != null:
 		if mode == "playing":
-			var mv := _read_move()
-			last_move_dir = mv
-			run.step(delta, mv)
-			_drain_run_events()
-			if run.ended:
-				_finish_run()
-			elif run.pending_levels > 0:
-				run.ensure_choices()
-				if not run.current_choices.is_empty():
-					_open_levelup()
+			if hitstop > 0.0:
+				hitstop = max(0.0, hitstop - delta)
+			else:
+				var mv := _read_move()
+				last_move_dir = mv
+				run.step(delta, mv)
+				_drain_run_events()
+				if run.ended:
+					_finish_run()
+				elif run.pending_levels > 0:
+					run.ensure_choices()
+					if not run.current_choices.is_empty():
+						_open_levelup()
 			if hint_timer > 0.0:
 				hint_timer -= delta
 				hint_label.modulate.a = clampf(hint_timer / 0.6, 0.0, 1.0)
@@ -1065,28 +1356,54 @@ func _drain_run_events() -> void:
 		match str(ev):
 			"hurt":
 				_sfx("hurt", randf_range(0.9, 1.1), -2.0)
+				_add_shake(4.0)
+				_vibrate(20)
 			"level_up":
 				_sfx("levelup", 1.0, -2.0)
+				_vibrate(10)
 			"echo_clear":
 				_show_toast("ECHO TIDE", 1.2)
 				_sfx("echo", 0.9, 0.0)
+				_add_shake(6.0)
+				if not reduce_motion:
+					hitstop = max(hitstop, 0.05)
 			"surge":
 				_show_toast("THE MOUND STIRS", 1.5)
 				_sfx("boss", 1.15, -4.0)
+				_add_shake(3.0)
 			"boss":
 				var bname: String = str(Data.ENEMIES.get(run.last_boss_type, {}).get("name", "A WARDEN")).to_upper()
 				_show_toast("%s RISES" % bname, 2.2)
 				_sfx("boss", 0.85, 0.0)
+				_add_shake(5.0)
+				_vibrate(30)
 			"elite_down":
 				var ed_name: String = ""
 				if run.boss_ids_defeated.size() > 0:
 					ed_name = str(Data.ENEMIES.get(str(run.boss_ids_defeated.back()), {}).get("name", "")).to_upper()
 				_show_toast("%s FALLS" % ed_name if ed_name != "" else "A BOSS FALLS", 1.8)
 				_sfx("echo", 0.8, -2.0)
+				_add_shake(5.0)
+				if not reduce_motion:
+					hitstop = max(hitstop, 0.05)
+				_vibrate(25)
 			"boss_down":
 				_show_toast("THE WATCHER FALLS", 1.8)
+				_add_shake(6.0)
+				if not reduce_motion:
+					hitstop = max(hitstop, 0.07)
+				_vibrate(40)
+			"deep_layer":
+				_show_toast("THE MOUND DEEPENS  ·  LAYER %d" % run.deep_layer, 2.4)
+				_sfx("boss", 1.0, 0.0)
+				_add_shake(7.0)
+				if not reduce_motion:
+					hitstop = max(hitstop, 0.08)
+				_vibrate(60)
 			"evolved":
 				_show_toast("WEAPON EVOLVED", 1.4)
+				if not reduce_motion:
+					hitstop = max(hitstop, 0.04)
 
 
 func _refresh_hud(full: bool = false) -> void:
@@ -1103,7 +1420,7 @@ func _refresh_hud(full: bool = false) -> void:
 	echo_fill.color = C_EMBER_HOT if er >= 0.999 else C_TEAL
 	echo_text.text = "ECHO TIDE READY" if er >= 0.999 else "ECHO %d / %d" % [run.echo_meter, Data.ECHO_CLEAR_MAX]
 	echo_text.add_theme_color_override("font_color", C_EMBER_HOT if er >= 0.999 else C_TEAL)
-	level_label.text = "LEVEL %d%s" % [run.level, ("  ·  +%d" % run.pending_levels) if run.pending_levels > 0 else ""]
+	level_label.text = "LEVEL %d%s%s" % [run.level, ("  ·  +%d" % run.pending_levels) if run.pending_levels > 0 else "", ("  ·  DEEP %d" % run.deep_layer) if run.endless and run.deep_layer > 0 else ""]
 	timer_label.text = _fmt_time(run.time)
 	kills_label.text = "KILLS %d" % run.kills
 	var wparts: PackedStringArray = PackedStringArray()
@@ -1171,7 +1488,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_resume_run()
 			elif mode == "characters":
 				_open_arenas()
-			elif mode in ["arenas", "talents", "howto"]:
+			elif mode == "onboarding":
+				_dismiss_onboarding()
+			elif mode in ["arenas", "talents", "howto", "settings"]:
 				_back_to_menu()
 			get_viewport().set_input_as_handled()
 			return

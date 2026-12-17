@@ -249,6 +249,55 @@ func _capture() -> void:
 	main.toast_label.modulate.a = 0.0
 	await _snap("13-hollow-crown.png")
 
+	# ---- 14: settings overlay (comfort options)
+	main._back_to_menu()
+	main._toggle_setting("high_contrast")
+	main._open_settings()
+	await _snap("14-settings.png")
+	main._back_to_menu()
+	main._toggle_setting("high_contrast")
+
+	# ---- 15: Endless Night - Deep Layer 1 under a heat-hazed surge in The Hollow Crown
+	main.selected_arena = "hollow_crown"
+	main.meta.victories = max(main.meta.victories, 3)
+	main.debug_start_run(20261221, "cinder_acolyte", "hollow_crown", true)
+	_sim(14.0, "circle")
+	_force_build_chain()
+	main.run.endless = true
+	main.run.deep_layer = 1
+	main.run.layer_start = 200.0
+	main.run.time = 246.0
+	main.run.spawn_timer = 5.0
+	main.run.boss_ids_spawned = ["warden", "choir", "watcher", "warden#1", "choir#1", "watcher#1"]
+	main.run.boss_ids_defeated = ["warden", "choir", "watcher"]
+	main.run.boss_defeated = true
+	main.run.boss_spawned = true
+	main.run.last_boss_type = "watcher"
+	var p15: Vector2 = main.run.player["pos"]
+	main.run._spawn_enemy("warden", p15 + Vector2(-94, -112))
+	main.run._spawn_enemy("choir", p15 + Vector2(104, -78))
+	for i in range(16):
+		var ang5: float = TAU * float(i) / 16.0
+		main.run._spawn_enemy("shade" if i % 4 else "runner", p15 + Vector2(cos(ang5), sin(ang5)) * (80.0 + (i % 4) * 20.0))
+	_sim(0.6, "drift", false)
+	for e in main.run.enemies:
+		if bool(e.get("boss", false)):
+			e["skill_timer"] = 0.04
+	_sim(0.42, "drift", false)
+	main.heat_intensity = 1.0
+	if main.heat_mat != null:
+		main.heat_mat.set_shader_parameter("intensity", 1.0)
+		main.heat_mat.set_shader_parameter("t", main.anim_time)
+	main.heat_rect.visible = true
+	main.toast_label.text = "THE MOUND DEEPENS  ·  LAYER 1"
+	main.toast_label.modulate.a = 1.0
+	if main.toast_tween != null and main.toast_tween.is_valid():
+		main.toast_tween.kill()
+	main._refresh_hud(true)
+	await _snap("15-endless.png")
+	main.heat_intensity = 0.0
+	main.heat_rect.visible = false
+
 	var cap := "user://dead_mound_capture_save.json"
 	if FileAccess.file_exists(cap):
 		var d := DirAccess.open("user://")

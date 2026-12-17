@@ -281,6 +281,104 @@ func _run() -> void:
 	main._back_to_menu()
 	check(main.mode == "menu" and main.run == null, "abandon from pause returns to title")
 
+
+	# onboarding card
+	main._back_to_menu()
+	main._open_onboarding()
+	check(main.mode == "onboarding" and main.overlay_root.visible, "onboarding overlay opens")
+	_key(KEY_ESCAPE)
+	check(main.mode == "menu" and main.meta.seen_onboarding, "ESC dismisses onboarding and remembers it")
+
+	# settings overlay + persistence
+	main._open_settings()
+	check(main.mode == "settings" and main.overlay_root.visible, "settings overlay opens")
+	main._toggle_setting("reduce_motion")
+	check(main.reduce_motion and main.meta.get_setting("reduce_motion"), "reduce motion toggled and saved")
+	main._toggle_setting("high_contrast")
+	check(main.high_contrast and main.meta.get_setting("high_contrast"), "high contrast toggled and saved")
+	main._toggle_setting("large_hud")
+	check(main.large_hud and main.meta.get_setting("large_hud"), "large hud toggled and saved")
+	check(main.hp_text.get_theme_font_size("font_size") == 12, "large hud bumps HUD font size")
+	main._toggle_setting("large_hud")
+	check(not main.large_hud and main.hp_text.get_theme_font_size("font_size") == 9, "large hud off restores HUD font size")
+	main._toggle_setting("haptics")
+	check(not main.haptics_on and not main.meta.get_setting("haptics"), "haptics toggled off")
+	main._toggle_setting("haptics")
+	check(main.haptics_on and main.meta.get_setting("haptics"), "haptics toggled back on")
+	check(main.mode == "settings", "settings overlay stays open after toggles")
+	main._on_sound_pressed()
+	check(not main.sound_on and not main.meta.get_setting("sound_on"), "sound toggle persists")
+	main._on_sound_pressed()
+	check(main.sound_on and main.meta.get_setting("sound_on"), "sound toggle back on")
+	_key(KEY_ESCAPE)
+	check(main.mode == "menu" and not main.overlay_root.visible, "ESC closes settings")
+	main._toggle_setting("reduce_motion")
+	main._toggle_setting("high_contrast")
+
+	# endless night flow: menu -> arena -> keeper -> watcher kill -> deep layer -> bank
+	check(main.meta.endless_unlocked(), "endless unlocked after earlier wins")
+	check(main.menu_endless_btn.text.begins_with("ENDLESS NIGHT"), "menu endless button labelled")
+	check(main.menu_settings_btn.text == "SETTINGS", "menu settings button labelled")
+	main._on_endless_pressed()
+	check(main.mode == "arenas" and main.endless_mode, "endless opens arena select with endless flag")
+	main._on_arena_pressed("dead_mound")
+	check(main.mode == "characters" and main.selected_arena == "dead_mound", "endless arena select flows to keepers")
+	main._on_character_pressed("ash_keeper")
+	check(main.mode == "playing" and main.run.endless, "endless run starts with endless flag")
+	check(main.run.arena_id == "dead_mound", "endless run uses chosen arena")
+	main.run.player["hp"] = 5000.0
+	main.run.player["max_hp"] = 5000.0
+	main.run.time = Data.BOSS_TIME - 0.05
+	main._process(0.1)
+	var ewatcher: Dictionary = {}
+	for e in main.run.enemies:
+		if str(e.get("type", "")) == "watcher":
+			ewatcher = e
+	check(not ewatcher.is_empty(), "watcher rises at 7:00 in endless")
+	main.run._damage_enemy(ewatcher, 999999.0)
+	main._process(1.0 / 30.0)
+	check(main.run.deep_layer == 1 and main.mode == "playing", "felling watcher deepens layer through main loop")
+	check(main.toast_label.text.find("DEEPENS") >= 0, "deep layer toast shown")
+	check(main.level_label.text.find("DEEP 1") >= 0, "HUD shows deep layer")
+	check(main.hitstop > 0.0 and main.shake > 0.0, "descent triggers hit-stop and shake")
+	main._process(0.5)
+	check(main.heat_intensity > 0.0 and main.heat_rect.visible, "deep layer raises heat haze intensity")
+	check(not main.run.ended, "endless continues after first descent")
+	main._on_pause_pressed()
+	check(main.mode == "paused", "endless pause opens")
+	var btns: Array = []
+	_collect_button_texts(main.overlay_root, btns)
+	check(btns.has("BANK SHARDS & END"), "endless pause offers bank shards")
+	main._on_bank_endless()
+	check(main.mode == "result" and main.run.ended and main.run.victory, "banking endless opens result as victory")
+	check(main.meta.best_depth == 1, "best depth recorded after banking")
+	check(main.meta.runs >= 1, "endless run recorded")
+	main._back_to_menu()
+	check(main.mode == "menu" and not main.endless_mode, "endless selection cleared on title")
+	check(main.run == null, "title clears endless run")
+
+	# reduce motion suppresses haze, shake and hit-stop
+	main._toggle_setting("reduce_motion")
+	check(main.reduce_motion, "reduce motion on for comfort check")
+	main.debug_start_run(333, "ash_keeper", "dead_mound", true)
+	main.run.player["hp"] = 5000.0
+	main.run.player["max_hp"] = 5000.0
+	main.run.deep_layer = 1
+	main._process(0.5)
+	check(main.heat_intensity == 0.0 and not main.heat_rect.visible, "reduce motion keeps heat haze off")
+	main._add_shake(6.0)
+	check(main.shake == 0.0, "reduce motion suppresses screen shake")
+	main.run.events.append("echo_clear")
+	main._drain_run_events()
+	check(main.hitstop == 0.0 and main.shake == 0.0, "reduce motion suppresses hit-stop and echo juice")
+	main._back_to_menu()
+	main._toggle_setting("reduce_motion")
+
+	# plain PLAY clears endless mode again
+	main._on_play_pressed()
+	check(main.mode == "arenas" and not main.endless_mode, "plain play resets endless mode")
+	main._back_to_menu()
+
 	# resize redraw smoke
 	main._on_viewport_resized()
 	check(true, "viewport resize hook runs without error")
@@ -303,3 +401,10 @@ func _check_menu_texts() -> void:
 	check(main.menu_shards_label.text.begins_with("SHARDS "), "menu shows shard total")
 	check(main.menu_talents_btn.text.begins_with("ECHO TALENTS"), "menu talents button labelled")
 	check(main.menu_sound_btn.text.begins_with("SOUND:"), "menu sound button labelled")
+
+
+func _collect_button_texts(node: Node, out: Array) -> void:
+	if node is Button:
+		out.append((node as Button).text)
+	for c in node.get_children():
+		_collect_button_texts(c, out)

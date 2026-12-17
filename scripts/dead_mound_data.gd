@@ -20,7 +20,13 @@ const MAX_ENEMIES := 220
 const MAX_WEAPON_SLOTS := 5
 const MAX_PASSIVE_LEVEL := 5
 const PLAYER_RADIUS := 8.0
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
+# Endless Night ("Deep Descent"): after the first night, each felled Watcher starts a deeper layer.
+const DEEP_BOSS_OFFSETS := [45.0, 120.0, 180.0]
+const DEEP_LAYER_HP_MULT := 1.35
+const DEEP_LAYER_DAMAGE_MULT := 1.18
+const DEEP_LAYER_SHARDS := 10.0
+const DEEP_SURGE_PERIOD := 120.0
 
 # Accent: dead-mound orange over ash neutrals.
 const C := {
@@ -364,4 +370,6 @@ static func surge_active(t: float) -> bool:
 	for st in SURGE_TIMES:
 		if t >= st and t < st + 12.0:
 			return true
+	if t >= 480.0:
+		return fmod(t - 480.0, DEEP_SURGE_PERIOD) < 12.0
 	return false

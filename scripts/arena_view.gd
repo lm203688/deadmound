@@ -181,8 +181,13 @@ func _draw_world() -> void:
 	else:
 		cam.y = view_world.y * 0.5
 	_off = _vp * 0.5 - cam
-	draw_rect(Rect2(Vector2.ZERO, _vp), C_VOID)
 	var aw: float = main.anim_time
+	# screen shake (disabled under Reduce Motion)
+	if float(main.shake) > 0.05 and not bool(main.reduce_motion):
+		var sh_amt: float = float(main.shake)
+		_off += Vector2(sin(aw * 91.0) * 0.7 + sin(aw * 137.0) * 0.3, cos(aw * 107.0) * 0.7 + sin(aw * 151.0) * 0.3) * sh_amt
+	var hc: bool = bool(main.high_contrast)
+	draw_rect(Rect2(Vector2.ZERO, _vp), C_VOID)
 
 	# ---- world bounds and ground
 	var origin: Vector2 = _wp(Vector2.ZERO)
@@ -247,8 +252,8 @@ func _draw_world() -> void:
 			var tp: Vector2 = _wp(ef["pos"])
 			var tdir: Vector2 = ef["dir"]
 			var tend: Vector2 = tp + tdir * float(ef["radius"]) * 2.2
-			draw_line(tp, tend, Color(C_EMBER.r, C_EMBER.g, C_EMBER.b, 0.35 + 0.35 * (1.0 - life_ratio_t)), 3.0)
-			draw_arc(tp, float(ef["radius"]), 0.0, TAU, 24, Color(C_EMBER.r, C_EMBER.g, C_EMBER.b, 0.7 * life_ratio_t), 2.0)
+			draw_line(tp, tend, Color(C_EMBER.r, C_EMBER.g, C_EMBER.b, 0.35 + 0.35 * (1.0 - life_ratio_t)), 5.0 if hc else 3.0)
+			draw_arc(tp, float(ef["radius"]), 0.0, TAU, 24, Color(C_EMBER.r, C_EMBER.g, C_EMBER.b, 0.7 * life_ratio_t), 3.0 if hc else 2.0)
 
 	# ---- pickups
 	for pk in run.pickups:
@@ -257,7 +262,7 @@ func _draw_world() -> void:
 			continue
 		var pulse: float = 0.75 + 0.25 * sin(aw * 6.0 + pc.x * 0.05)
 		var big: bool = int(pk["echo"]) > 1
-		var rad: float = (4.2 if big else 3.2) * pulse
+		var rad: float = (4.2 if big else 3.2) * pulse * (1.3 if hc else 1.0)
 		draw_circle(pc, rad * 2.3, Color(accent.r, accent.g, accent.b, 0.16))
 		var col := C_TEAL if big else C_EMBER_HOT
 		var diamond := PackedVector2Array([
@@ -277,6 +282,8 @@ func _draw_world() -> void:
 		draw_circle(sc, sr * 2.4, Color(C_DANGER.r, C_DANGER.g, C_DANGER.b, 0.18))
 		draw_circle(sc, sr, C_DANGER)
 		draw_circle(sc, sr * 0.5, C_EMBER_HOT)
+		if hc:
+			draw_arc(sc, sr * 1.7, 0.0, TAU, 18, C_CREAM, 2.0)
 
 	# ---- projectiles
 	for pr in run.projectiles:
@@ -564,8 +571,10 @@ func _draw_enemy(e: Dictionary) -> void:
 			draw_arc(c, r * 1.12, 0.0, TAU, 40, Color(0.9, 0.45, 0.25, 0.3 + 0.15 * sin(t * 4.0)), 2.0)
 		_:
 			draw_circle(c, r, C_SHADE)
+	if bool(main.high_contrast):
+		draw_arc(c, r + 1.8, 0.0, TAU, 26, Color(1.0, 0.96, 0.86, 0.95), 2.4)
 	if flash > 0.0:
-		draw_circle(c, r + 1.0, Color(1, 1, 1, clampf(flash * 6.0, 0.0, 0.75)))
+		draw_circle(c, r + 1.0, Color(1, 1, 1, clampf(flash * 6.0, 0.0, 0.95 if bool(main.high_contrast) else 0.75)))
 
 
 func _draw_small_hp(c: Vector2, r: float, e: Dictionary) -> void:

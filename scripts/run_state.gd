@@ -42,10 +42,16 @@ var spawn_timer := 0.0
 var next_id := 1
 var surge_flags: Dictionary = {}
 var talent_bonuses: Dictionary = {}
+var endless := false
+var deep_layer := 0
+var layer_start := 0.0
 
 
-func start_run(run_seed: int, char_id: String = "ash_keeper", bonuses: Dictionary = {}, arena_choice: String = "dead_mound") -> void:
+func start_run(run_seed: int, char_id: String = "ash_keeper", bonuses: Dictionary = {}, arena_choice: String = "dead_mound", endless_mode: bool = false) -> void:
 	seed_value = run_seed
+	endless = endless_mode
+	deep_layer = 0
+	layer_start = 0.0
 	rng.seed = run_seed
 	time = 0.0
 	character_id = char_id if Data.CHARACTERS.has(char_id) else "ash_keeper"
@@ -164,15 +170,20 @@ func step(dt: float, move_dir: Vector2 = Vector2.ZERO) -> void:
 		if not surge_flags.has(i) and time >= float(Data.SURGE_TIMES[i]):
 			surge_flags[i] = true
 			_trigger_surge(i)
+	if endless:
+		var si: int = 3
+		while time >= float(Data.SURGE_TIMES[Data.SURGE_TIMES.size() - 1]) + Data.DEEP_SURGE_PERIOD * float(si - 2):
+			if not surge_flags.has(si):
+				surge_flags[si] = true
+				_trigger_surge(si)
+			si += 1
+			if si > 40:
+				break
 	for b in Data.BOSS_SCHEDULE:
-		var btype: String = str(b["type"])
-		if not boss_ids_spawned.has(btype) and time >= float(b["time"]):
-			boss_ids_spawned.append(btype)
-			last_boss_type = btype
-			_spawn_enemy(btype, Vector2.INF)
-			if btype == "watcher":
-				boss_spawned = true
-			events.append("boss")
+		_maybe_spawn_boss(str(b["type"]), float(b["time"]), 0)
+	if endless and deep_layer > 0:
+		for i in range(Data.DEEP_BOSS_OFFSETS.size()):
+			_maybe_spawn_boss(str(Data.BOSS_SCHEDULE[i]["type"]), layer_start + float(Data.DEEP_BOSS_OFFSETS[i]), deep_layer)
 
 	# regular spawning
 	spawn_timer -= dt
@@ -186,6 +197,8 @@ func step(dt: float, move_dir: Vector2 = Vector2.ZERO) -> void:
 			n = 2
 		if Data.surge_active(time):
 			n += 2
+		if endless and deep_layer > 0:
+			n += mini(deep_layer, 3)
 		for i in range(n):
 			if enemies.size() >= Data.MAX_ENEMIES:
 				break
@@ -200,8 +213,37 @@ func step(dt: float, move_dir: Vector2 = Vector2.ZERO) -> void:
 		_update_pickups(dt)
 	_update_effects(dt)
 
-	if not ended and time >= Data.RUN_DURATION:
+	if not ended and not endless and time >= Data.RUN_DURATION:
 		_end_run(true)
+
+
+func _boss_key(btype: String, layer: int) -> String:
+	return btype if layer <= 0 else "%s#%d" % [btype, layer]
+
+
+func _maybe_spawn_boss(btype: String, at_time: float, layer: int) -> void:
+	var key: String = _boss_key(btype, layer)
+	if boss_ids_spawned.has(key) or time < at_time:
+		return
+	boss_ids_spawned.append(key)
+	last_boss_type = btype
+	_spawn_enemy(btype, Vector2.INF)
+	if btype == "watcher":
+		boss_spawned = true
+	events.append("boss")
+
+
+func _begin_deep_layer() -> void:
+	deep_layer += 1
+	layer_start = time
+	effects.append({"kind": "echo_clear", "pos": player["pos"], "radius": 300.0, "life": 0.6, "max_life": 0.6})
+	events.append("deep_layer")
+
+
+func bank_endless() -> void:
+	if ended or not endless:
+		return
+	_end_run(true)
 
 
 func _pick_enemy_type() -> String:
@@ -242,7 +284,9 @@ func _spawn_enemy(type_id: String, at: Vector2) -> Dictionary:
 	var hp_mult: float = Data.enemy_hp_mult(time) * float(arena.get("enemy_hp", 1.0))
 	var dmg_mult: float = Data.enemy_damage_mult(time) * float(arena.get("enemy_damage", 1.0))
 	var spd_mult: float = float(arena.get("enemy_speed", 1.0))
-	var hp: float = float(base["hp"]) * hp_mult
+	var layer_hp: float = pow(Data.DEEP_LAYER_HP_MULT, float(deep_layer))
+	var layer_dmg: float = pow(Data.DEEP_LAYER_DAMAGE_MULT, float(deep_layer))
+	var hp: float = float(base["hp"]) * hp_mult * layer_hp
 	var skill_cd: float = float(base.get("skill_cd", 0.0))
 	var e := {
 		"id": next_id,
@@ -251,7 +295,7 @@ func _spawn_enemy(type_id: String, at: Vector2) -> Dictionary:
 		"hp": hp,
 		"max_hp": hp,
 		"speed": float(base["speed"]) * spd_mult,
-		"damage": float(base["damage"]) * dmg_mult,
+		"damage": float(base["damage"]) * dmg_mult * layer_dmg,
 		"radius": float(base["radius"]),
 		"xp": int(base["xp"]),
 		"echo": int(base["echo"]),
@@ -642,8 +686,11 @@ func _reap_enemies() -> void:
 			if str(e["type"]) == "watcher":
 				boss_defeated = true
 				events.append("boss_down")
-				_end_run(true)
-				return
+				if endless:
+					_begin_deep_layer()
+				else:
+					_end_run(true)
+					return
 			else:
 				events.append("elite_down")
 				effects.append({"kind": "echo_clear", "pos": e["pos"], "radius": 110.0, "life": 0.45, "max_life": 0.45})
@@ -709,7 +756,7 @@ func _echo_clear() -> void:
 
 
 func _trigger_surge(index: int) -> void:
-	var burst: int = 16 + index * 4
+	var burst: int = 16 + mini(index, 6) * 4
 	for i in range(burst):
 		if enemies.size() >= Data.MAX_ENEMIES:
 			break
@@ -869,8 +916,9 @@ func _end_run(win: bool) -> void:
 	pending_levels = 0
 	current_choices = []
 	var bonus_bosses: float = float(boss_ids_defeated.size()) * 2.0
+	var layer_bonus: float = float(deep_layer) * Data.DEEP_LAYER_SHARDS
 	var base: float = 12.0 if win else 3.0
-	var gain: float = base + float(kills) / 14.0 + time / 45.0 + float(echo_clears) * 3.0 + bonus_bosses
+	var gain: float = base + float(kills) / 14.0 + time / 45.0 + float(echo_clears) * 3.0 + bonus_bosses + layer_bonus
 	gain *= (1.0 + float(talent_bonuses.get("shards", 0.0))) * float(arena.get("shard_mult", 1.0))
 	shards_earned = int(round(gain))
 	events.append("victory" if win else "defeat")

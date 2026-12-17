@@ -219,7 +219,67 @@ def make_sfx():
     write_wav("victory", np.concatenate(parts), rate)
 
 
+def make_music():
+    """16-second seamless night loop: low drone, industrial kick, bell, tabla ticks."""
+    rate = 22050
+    dur = 16.0
+    n = int(dur * rate)
+    t = np.arange(n) / float(rate)
+    s = np.zeros(n, dtype=np.float64)
+    # drone bed (all frequencies completed whole cycles over 16 s)
+    lfo = 0.5 + 0.5 * np.sin(2 * np.pi * (t / dur) - np.pi * 0.5)
+    s += 0.16 * np.sin(2 * np.pi * 55.0 * t) * (0.6 + 0.4 * lfo)
+    s += 0.10 * np.sin(2 * np.pi * 55.25 * t + 0.6)
+    s += 0.08 * np.sin(2 * np.pi * 82.5 * t + 0.3 * np.sin(2 * np.pi * t / dur))
+    s += 0.05 * np.sin(2 * np.pi * 110.0 * t + 0.2 * np.sin(2 * np.pi * 2 * t / dur))
+    # pulsing sub on every beat following the drone lfo
+    for i in range(32):
+        if i % 4 == 0:
+            s += 0.04 * lfo * np.clip(1.0 - ((t - i * 0.5) % dur) * 4.0, 0.0, 1.0)
+
+    def add_at(start, sig, gain):
+        i0 = int(start * rate)
+        ln = len(sig)
+        for k in range(ln):
+            idx = (i0 + k) % n
+            s[idx] += sig[k] * gain
+
+    rng = np.random.default_rng(23)
+    # kick: 32 beats, heavier on the bar
+    for i in range(32):
+        kn = int(0.28 * rate)
+        kt = np.arange(kn) / float(rate)
+        f = 86.0 * np.exp(-kt * 18.0) + 38.0
+        ph = 2 * np.pi * np.cumsum(f) / rate
+        kick = np.sin(ph) * np.exp(-kt * 13.0)
+        add_at(i * 0.5, kick, 0.34 if i % 4 == 0 else 0.22)
+    # industrial clank on 2 and 4
+    for i in range(16):
+        cn = int(0.12 * rate)
+        ct = np.arange(cn) / float(rate)
+        clank = rng.normal(0, 1, cn) * np.exp(-ct * 42.0) + 0.5 * np.sin(2 * np.pi * 410.0 * ct) * np.exp(-ct * 36.0)
+        add_at(i * 1.0 + 0.5, clank, 0.07)
+    # tabla ticks on the eighths
+    for i in range(64):
+        tn = int(0.05 * rate)
+        tt = np.arange(tn) / float(rate)
+        tab = np.sin(2 * np.pi * (168.0 if i % 2 == 0 else 204.0) * tt) * np.exp(-tt * 70.0)
+        add_at(i * 0.25, tab, 0.055 if i % 2 == 0 else 0.035)
+    # distant bell at the top and middle of the loop
+    for start in [0.0, 8.0]:
+        bn = int(1.8 * rate)
+        bt = np.arange(bn) / float(rate)
+        bell = (np.sin(2 * np.pi * 196.0 * bt) + 0.5 * np.sin(2 * np.pi * 294.0 * bt) + 0.3 * np.sin(2 * np.pi * 392.0 * bt)) * np.exp(-bt * 2.4)
+        add_at(start, bell, 0.055)
+    # short edge fades keep the loop seam click-free
+    edge = int(0.01 * rate)
+    s[:edge] *= np.linspace(0.0, 1.0, edge)
+    s[-edge:] *= np.linspace(1.0, 0.0, edge)
+    write_wav("music_night", s, rate)
+
+
 if __name__ == "__main__":
     make_icon()
     make_sfx()
+    make_music()
     print("DONE")

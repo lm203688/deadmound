@@ -45,6 +45,7 @@ func _initialize() -> void:
 	_test_new_weapons()
 	_test_boss_skills()
 	_test_survive_timeline()
+	_test_endless()
 	_test_determinism()
 	_test_meta()
 	_cleanup()
@@ -69,7 +70,7 @@ func _test_data() -> void:
 	check(Data.BOSS_TIME == 420.0, "watcher at seven minutes")
 	check(Data.SURGE_TIMES.size() == 3, "three echo-tide surges")
 	check(Data.MAX_WEAPON_SLOTS == 5, "five weapon slots")
-	check(Data.SAVE_VERSION == 2, "save version 2")
+	check(Data.SAVE_VERSION == 3, "save version 3")
 	check(Data.BOSS_SCHEDULE.size() == 3, "three scheduled bosses")
 	check(int(Data.BOSS_SCHEDULE[0]["time"]) == 150 and str(Data.BOSS_SCHEDULE[0]["type"]) == "warden", "2:30 Kiln Warden")
 	check(int(Data.BOSS_SCHEDULE[1]["time"]) == 315 and str(Data.BOSS_SCHEDULE[1]["type"]) == "choir", "5:15 Hollow Choir")
@@ -704,6 +705,99 @@ func _test_survive_timeline() -> void:
 	check(s.boss_ids_spawned.has("warden") and s.boss_ids_spawned.has("choir") and s.boss_ids_spawned.has("watcher"), "all three bosses appear in a full run")
 
 
+func _test_endless() -> void:
+	# normal run: bank_endless is a no-op and 8:00 still ends the night
+	var n = RunScript.new()
+	n.start_run(111, "ash_keeper")
+	n.bank_endless()
+	check(not n.ended, "bank_endless does nothing outside endless")
+	n.time = 479.95
+	n.step(0.1, Vector2.ZERO)
+	check(n.ended and n.victory, "normal run still wins at 8:00")
+
+	# endless run: watcher spawns at 7:00, felling it deepens the layer instead of ending
+	var s = RunScript.new()
+	s.start_run(4242, "tide_bearer", {}, "dead_mound", true)
+	check(s.endless, "endless flag set")
+	check(s.deep_layer == 0, "endless starts at layer 0")
+	s.time = 419.9
+	s.step(0.2, Vector2.ZERO)
+	var watcher: Dictionary = {}
+	for e in s.enemies:
+		if str(e["type"]) == "watcher":
+			watcher = e
+	check(not watcher.is_empty(), "endless spawns the watcher at 7:00")
+	check(not s.boss_ids_spawned.has("warden#1"), "no deep boss before the first descent")
+	s.events.clear()
+	s._damage_enemy(watcher, 99999.0)
+	s.events.clear()
+	s._reap_enemies()
+	check(s.deep_layer == 1, "felling the watcher deepens to layer 1")
+	check(not s.ended, "felling the watcher does not end an endless run")
+	check(s.events.has("deep_layer"), "deep_layer event queued")
+	check(s.layer_start == s.time, "layer start stamped")
+	# scaled stats for layer 1
+	var w1: Dictionary = s._spawn_enemy("warden", (s.player["pos"] as Vector2) + Vector2(60, 0))
+	var exp_hp: float = 340.0 * Data.enemy_hp_mult(s.time) * Data.DEEP_LAYER_HP_MULT
+	var exp_dmg: float = 12.0 * Data.enemy_damage_mult(s.time) * Data.DEEP_LAYER_DAMAGE_MULT
+	check(is_equal_approx(float(w1["max_hp"]), exp_hp), "layer 1 warden hp scaled by 1.35")
+	check(is_equal_approx(float(w1["damage"]), exp_dmg), "layer 1 warden damage scaled by 1.18")
+	# layer 1 schedule: warden +45, choir +120, watcher +180 from layer start
+	s.time = s.layer_start + 44.0
+	s.step(0.01, Vector2.ZERO)
+	check(not s.boss_ids_spawned.has("warden#1"), "layer 1 warden not yet at +44s")
+	s.time = s.layer_start + 45.05
+	s.step(0.01, Vector2.ZERO)
+	check(s.boss_ids_spawned.has("warden#1"), "layer 1 warden rises at +45s")
+	s.time = s.layer_start + 120.05
+	s.step(0.01, Vector2.ZERO)
+	check(s.boss_ids_spawned.has("choir#1"), "layer 1 choir rises at +120s")
+	s.time = s.layer_start + 180.05
+	s.step(0.01, Vector2.ZERO)
+	check(s.boss_ids_spawned.has("watcher#1"), "layer 1 watcher rises at +180s")
+	check(s.last_boss_type == "watcher", "last boss type updates in deep layer")
+	# 8:00 no longer ends an endless run; deep surges continue every 2:00
+	var s2 = RunScript.new()
+	s2.start_run(777, "ash_keeper", {}, "dead_mound", true)
+	s2.time = 479.9
+	s2.events.clear()
+	s2.step(0.2, Vector2.ZERO)
+	check(not s2.ended, "endless does not end at 8:00")
+	check(s2.surge_flags.has(3) and s2.events.has("surge"), "deep surge fires at 8:00")
+	check(Data.surge_active(482.0) and not Data.surge_active(495.0), "deep surge window is 12s")
+	s2.time = 599.9
+	s2.events.clear()
+	s2.step(0.2, Vector2.ZERO)
+	check(s2.surge_flags.has(4), "next deep surge fires at 10:00")
+	# felling the layer-1 watcher moves to layer 2
+	var wl1: Dictionary = {}
+	for e in s.enemies:
+		if str(e["type"]) == "watcher" and bool(e["boss"]):
+			wl1 = e
+	check(not wl1.is_empty(), "layer 1 watcher exists")
+	s._damage_enemy(wl1, 999999.0)
+	s._reap_enemies()
+	check(s.deep_layer == 2, "second watcher kill reaches layer 2")
+	check(not s.ended, "layer 2 run still alive")
+	# bank: ends with victory and pays the deep-layer shard bonus
+	var before: float = float(s.kills) / 14.0 + s.time / 45.0 + float(s.echo_clears) * 3.0 + float(s.boss_ids_defeated.size()) * 2.0 + 12.0 + 20.0
+	s.events.clear()
+	s.bank_endless()
+	check(s.ended and s.victory, "banking ends an endless run as a victory")
+	check(s.events.has("victory"), "banking queues victory event")
+	check(s.shards_earned == int(round(before * 1.0)), "banked shards include 10 per deep layer")
+	check(s.shards_earned >= 30, "deep layers add shard bonus")
+	# dying in endless ends without victory but still pays shards
+	var s3 = RunScript.new()
+	s3.start_run(555, "ash_keeper", {}, "dead_mound", true)
+	s3.time = 100.0
+	s3.deep_layer = 2
+	s3.player["hp"] = 1.0
+	s3._hurt_player(50.0)
+	check(s3.ended and not s3.victory, "death in endless ends without victory")
+	check(s3.shards_earned > 0, "death in endless still pays shards")
+
+
 func _test_determinism() -> void:
 	var a = RunScript.new()
 	var b = RunScript.new()
@@ -746,10 +840,19 @@ func _test_meta() -> void:
 	check(not m.arena_unlocked("drowned_gate") and not m.arena_unlocked("hollow_crown"), "deeper arenas locked at zero wins")
 	check(not m.arena_unlocked("atlantis"), "unknown arena is never unlocked")
 	check(m.unlocked_arena_count() == 1, "one arena unlocked at start")
+	check(not m.endless_unlocked(), "endless locked on a fresh save")
+	check(m.best_depth == 0 and not m.seen_onboarding, "fresh best depth and onboarding flag")
+	check(m.get_setting("reduce_motion") == false and m.get_setting("high_contrast") == false and m.get_setting("large_hud") == false, "comfort settings default off")
+	check(m.get_setting("haptics") == true and m.get_setting("sound_on") == true, "haptics and sound default on")
+	check(m.get_setting("nope") == false and m.set_setting("nope", true) == false, "unknown setting rejected")
+	check(m.set_setting("reduce_motion", true) == true and m.get_setting("reduce_motion"), "reduce motion toggles on")
+	check(m.set_setting("high_contrast", true) and m.get_setting("high_contrast"), "high contrast toggles on")
+	check(m.set_setting("sound_on", false) and not m.get_setting("sound_on"), "sound setting persists")
 	check(m.buy_talent("might") == false, "cannot buy talent without shards")
 	m.record_run(true, 480.0, 60, 120, "ash_keeper")
 	check(m.shards == 60, "run rewards added")
 	check(m.runs == 1 and m.victories == 1, "run counters updated")
+	check(m.endless_unlocked(), "endless unlocks after one win")
 	check(m.arena_unlocked("brick_kiln"), "brick kiln unlocks after one win")
 	check(not m.arena_unlocked("drowned_gate"), "drowned gate still locked after one win")
 	check(m.unlocked_arena_count() == 2, "two arenas unlocked after one win")
@@ -766,6 +869,12 @@ func _test_meta() -> void:
 	check(m.arena_unlocked("drowned_gate"), "drowned gate unlocks after two wins")
 	m.record_run(false, 120.0, 5, 10, "ash_keeper", "hollow_crown")
 	check(m.last_arena == "brick_kiln", "locked arena id is not remembered")
+	m.record_run(true, 620.0, 95, 310, "ash_keeper", "dead_mound", 2)
+	check(m.best_depth == 2, "best deep layer recorded")
+	m.record_run(false, 510.0, 20, 140, "ash_keeper", "dead_mound", 1)
+	check(m.best_depth == 2, "lower deep layer does not lower best depth")
+	m.mark_onboarding_seen()
+	check(m.seen_onboarding, "onboarding marked seen")
 	m.record_run(true, 400.0, 10, 30, "ash_keeper", "drowned_gate")
 	check(m.unlocked_arena_count() == 4, "hollow crown unlocks after three wins")
 	check(m.last_arena == "drowned_gate", "last arena updates to drowned gate")
@@ -788,6 +897,12 @@ func _test_meta() -> void:
 	check(m2.is_char_unlocked("brickwright"), "loaded unlocked character")
 	check(m2.last_arena == "drowned_gate", "loaded last arena")
 	check(m2.arena_unlocked("hollow_crown"), "loaded victories unlock hollow crown")
+	check(m2.endless_unlocked(), "loaded save keeps endless unlocked")
+	check(m2.best_depth == 2, "loaded best depth")
+	check(m2.seen_onboarding, "loaded onboarding flag")
+	check(m2.get_setting("reduce_motion") and m2.get_setting("high_contrast"), "loaded comfort settings")
+	check(m2.get_setting("large_hud") == false and m2.get_setting("haptics") == true, "loaded defaults for untouched settings")
+	check(m2.get_setting("sound_on") == false, "loaded sound setting")
 	# forged save: negative shards and out-of-range ranks are clamped
 	var f := FileAccess.open(TEST_SAVE, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"version": 1, "shards": -50, "talents": {"might": 99, "haste": -3}, "unlocked_characters": ["hacker", "bell_dancer"]}))
@@ -801,6 +916,8 @@ func _test_meta() -> void:
 	check(not m3.is_char_unlocked("hacker"), "unknown character ignored")
 	check(m3.is_char_unlocked("bell_dancer"), "known character kept")
 	check(m3.last_arena == "dead_mound", "v1 forged save without last_arena defaults to dead mound")
+	check(m3.get_setting("reduce_motion") == false and m3.get_setting("haptics") == true, "v1 save gets default settings")
+	check(m3.best_depth == 0 and not m3.seen_onboarding, "v1 save gets default depth and onboarding")
 	# forged arena state: locked arena is clamped back to dead mound
 	var m4 = MetaScript.new()
 	m4.save_path = TEST_SAVE
@@ -813,4 +930,11 @@ func _test_meta() -> void:
 	check(m4.last_arena == "dead_mound", "unknown last_arena falls back to dead mound")
 	m3.reset()
 	check(m3.shards == 0 and m3.total_talent_rank() == 0 and not m3.is_char_unlocked("bell_dancer"), "reset clears meta")
+	check(m3.best_depth == 0 and not m3.seen_onboarding and not m3.endless_unlocked(), "reset clears endless progress")
+	check(m3.get_setting("sound_on") == true and m3.get_setting("reduce_motion") == false, "reset restores default settings")
+	# v2 save (no settings key) upgrades cleanly
+	m4.from_dict({"version": 2, "shards": 12, "victories": 1, "best_time": 300.0, "talents": {"might": 2}})
+	check(m4.shards == 12 and m4.victories == 1 and m4.talent_rank("might") == 2, "v2 save loads in v3 build")
+	check(m4.endless_unlocked() and m4.get_setting("haptics"), "v2 save gains endless and default settings")
+	check(m4.best_depth == 0 and not m4.seen_onboarding, "v2 save defaults depth and onboarding")
 	_cleanup()
