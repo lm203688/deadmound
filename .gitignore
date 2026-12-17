@@ -7,3 +7,4 @@ store/shots/*.import
 shots-tall/
 shots-ipad/
 store-shots-ci/
+shots/*.import
