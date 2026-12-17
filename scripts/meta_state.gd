@@ -13,6 +13,7 @@ var victories := 0
 var best_time := 0.0
 var best_kills := 0
 var last_character := "ash_keeper"
+var last_arena := "dead_mound"
 
 
 func _init() -> void:
@@ -80,7 +81,21 @@ func unlock_character(id: String) -> bool:
 	return true
 
 
-func record_run(win: bool, run_time: float, shards_gain: int, kills: int, character_id: String) -> void:
+func arena_unlocked(id: String) -> bool:
+	if not Data.ARENAS.has(id):
+		return false
+	return victories >= int(Data.ARENAS[id]["unlock_wins"])
+
+
+func unlocked_arena_count() -> int:
+	var n := 0
+	for aid in Data.ARENA_ORDER:
+		if arena_unlocked(aid):
+			n += 1
+	return n
+
+
+func record_run(win: bool, run_time: float, shards_gain: int, kills: int, character_id: String, arena_id: String = "dead_mound") -> void:
 	runs += 1
 	if win:
 		victories += 1
@@ -91,6 +106,8 @@ func record_run(win: bool, run_time: float, shards_gain: int, kills: int, charac
 		best_kills = kills
 	if Data.CHARACTERS.has(character_id):
 		last_character = character_id
+	if Data.ARENAS.has(arena_id) and arena_unlocked(arena_id):
+		last_arena = arena_id
 	save()
 
 
@@ -105,6 +122,7 @@ func to_dict() -> Dictionary:
 		"best_time": best_time,
 		"best_kills": best_kills,
 		"last_character": last_character,
+		"last_arena": last_arena,
 	}
 
 
@@ -125,6 +143,8 @@ func from_dict(data: Dictionary) -> void:
 	best_kills = max(0, int(data.get("best_kills", 0)))
 	var lc: String = str(data.get("last_character", "ash_keeper"))
 	last_character = lc if is_char_unlocked(lc) else "ash_keeper"
+	var la: String = str(data.get("last_arena", "dead_mound"))
+	last_arena = la if arena_unlocked(la) else "dead_mound"
 
 
 func save() -> bool:
@@ -161,4 +181,5 @@ func reset() -> void:
 	best_time = 0.0
 	best_kills = 0
 	last_character = "ash_keeper"
+	last_arena = "dead_mound"
 	save()

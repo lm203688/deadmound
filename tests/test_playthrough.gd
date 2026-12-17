@@ -84,9 +84,18 @@ func _run() -> void:
 	check(main.mode == "menu" and not main.overlay_root.visible, "ESC closes howto")
 	_check_menu_texts()
 
-	# PLAY -> keeper select -> start run
+	# PLAY -> arena select -> keeper select -> start run
 	main._on_play_pressed()
-	check(main.mode == "characters" and main.overlay_root.visible, "PLAY opens keeper select")
+	check(main.mode == "arenas" and main.overlay_root.visible, "PLAY opens arena select")
+	main._on_arena_pressed("brick_kiln")
+	check(main.mode == "arenas", "locked arena does not open keeper select")
+	check(main.selected_arena == "dead_mound", "locked arena selection unchanged")
+	main._on_arena_pressed("dead_mound")
+	check(main.mode == "characters" and main.overlay_root.visible, "unlocked arena opens keeper select")
+	_key(KEY_ESCAPE)
+	check(main.mode == "arenas", "ESC in keeper select returns to arenas")
+	main._on_arena_pressed("dead_mound")
+	check(main.mode == "characters", "arena reopened")
 	main._on_character_pressed("ash_keeper")
 	check(main.mode == "playing", "choosing keeper starts the run")
 	check(main.run != null and not main.run.ended, "run state active")
@@ -153,21 +162,27 @@ func _run() -> void:
 	# boss spawn then victory through real _process pipeline
 	main.run.player["hp"] = 5000.0
 	main.run.player["max_hp"] = 5000.0
+	main.run.boss_ids_spawned = ["warden", "choir"]
+	main.run.boss_ids_defeated = ["warden", "choir"]
 	main.run.time = Data.BOSS_TIME - 0.05
 	main._process(0.1)
 	check(main.run.boss_spawned, "boss spawned at 7:00 through main loop")
 	check(main.boss_box.visible, "boss bar visible during boss fight")
 	var boss: Dictionary = {}
 	for e in main.run.enemies:
-		if bool(e.get("boss", false)):
+		if str(e.get("type", "")) == "watcher":
 			boss = e
-	check(not boss.is_empty(), "boss present in arena")
+	check(not boss.is_empty(), "watcher present in arena")
+	check(main.boss_name_label.text == "THE WATCHER", "boss bar names The Watcher")
 	main.run._damage_enemy(boss, 99999.0)
 	main._process(1.0 / 30.0)
 	check(main.mode == "result", "killing boss opens result screen")
 	check(main.run.victory, "run marked victory")
 	check(main.overlay_kind == "result" and main.overlay_root.visible, "result overlay visible")
 	check(main.meta.runs == 1 and main.meta.victories == 1, "meta records first run")
+	check(main.meta.last_arena == "dead_mound", "arena remembered after win")
+	check(main.meta.arena_unlocked("brick_kiln"), "first win unlocks The Brick Kiln")
+	check(not main.meta.arena_unlocked("drowned_gate"), "second arena still locked after one win")
 	var shards_after_win: int = main.meta.shards
 	check(shards_after_win == main.run.shards_earned and shards_after_win > 0, "victory shards credited")
 	check(main.meta.best_time > 400.0, "best time updated on win")
@@ -192,6 +207,34 @@ func _run() -> void:
 	await _wait_frames(1)
 	_check_menu_texts()
 
+	# arena unlock + early boss through real main loop
+	main._on_play_pressed()
+	check(main.mode == "arenas", "arena select reopens after victory")
+	main._on_arena_pressed("drowned_gate")
+	check(main.mode == "arenas", "drowned gate still locked after one win")
+	main._on_arena_pressed("brick_kiln")
+	check(main.mode == "characters" and main.selected_arena == "brick_kiln", "brick kiln selectable after win")
+	main._on_character_pressed("ash_keeper")
+	check(main.mode == "playing" and main.run.arena_id == "brick_kiln", "run starts in The Brick Kiln")
+	main.run.player["hp"] = 5000.0
+	main.run.player["max_hp"] = 5000.0
+	main.run.time = 150.0 - 0.05
+	main._process(0.1)
+	check(main.run.boss_ids_spawned.has("warden"), "kiln warden spawns at 2:30 through main loop")
+	check(main.boss_box.visible and main.boss_name_label.text == "THE KILN WARDEN", "boss bar names The Kiln Warden")
+	var warden: Dictionary = {}
+	for e in main.run.enemies:
+		if str(e.get("type", "")) == "warden":
+			warden = e
+	check(not warden.is_empty(), "warden present in arena")
+	main.run._damage_enemy(warden, 99999.0)
+	main._process(1.0 / 30.0)
+	check(main.mode == "playing" and not main.run.ended, "killing early boss does not end the run")
+	check(main.run.boss_ids_defeated.has("warden"), "warden defeat recorded")
+	check(main.toast_label.text.ends_with("FALLS"), "elite-down toast shown")
+	main._back_to_menu()
+	check(main.mode == "menu" and main.run == null, "title after early boss test")
+
 	# talents UI purchase + persistence in memory
 	main.meta.shards = 200
 	main._open_talents()
@@ -212,6 +255,7 @@ func _run() -> void:
 	check(main.meta.is_char_unlocked("brickwright"), "brickwright unlocked via UI")
 	check(main.meta.shards == before_unlock - 80, "unlock deducts 80 shards")
 	check(main.mode == "playing" and main.run.character_id == "brickwright", "new keeper starts run")
+	check(main.run.arena_id == "brick_kiln", "new keeper run keeps chosen arena")
 	check(main.run.weapons[0]["id"] == "brick_burst", "brickwright starts with brick burst")
 	check(is_equal_approx(float(main.run.player["max_hp"]), 130.0), "brickwright hp applied")
 	# talent bonus from might rank 1 applies to run stats (1.04x)
@@ -231,6 +275,7 @@ func _run() -> void:
 	check(main.run.seed_value == Data.daily_seed(), "daily run uses date seed")
 	check(main.menu_daily_btn.text.begins_with("DAILY NIGHT"), "menu daily button labelled")
 	# pause -> quit to title
+	check(main.run.arena_id == "brick_kiln", "daily uses selected arena")
 	main._on_pause_pressed()
 	check(main.mode == "paused", "paused during daily")
 	main._back_to_menu()

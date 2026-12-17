@@ -8,12 +8,15 @@ var rng := RandomNumberGenerator.new()
 var seed_value := 0
 var time := 0.0
 var character_id := "ash_keeper"
+var arena_id := "dead_mound"
+var arena: Dictionary = {}
 
 var player: Dictionary = {}
 var weapons: Array = []
 var passives: Dictionary = {}
 var enemies: Array = []
 var projectiles: Array = []
+var enemy_shots: Array = []
 var pickups: Array = []
 var effects: Array = []
 var events: Array = []
@@ -29,6 +32,9 @@ var kills := 0
 var damage_taken := 0.0
 var boss_spawned := false
 var boss_defeated := false
+var boss_ids_spawned: Array = []
+var boss_ids_defeated: Array = []
+var last_boss_type := ""
 var ended := false
 var victory := false
 var shards_earned := 0
@@ -38,11 +44,13 @@ var surge_flags: Dictionary = {}
 var talent_bonuses: Dictionary = {}
 
 
-func start_run(run_seed: int, char_id: String = "ash_keeper", bonuses: Dictionary = {}) -> void:
+func start_run(run_seed: int, char_id: String = "ash_keeper", bonuses: Dictionary = {}, arena_choice: String = "dead_mound") -> void:
 	seed_value = run_seed
 	rng.seed = run_seed
 	time = 0.0
 	character_id = char_id if Data.CHARACTERS.has(char_id) else "ash_keeper"
+	arena_id = arena_choice if Data.ARENAS.has(arena_choice) else "dead_mound"
+	arena = Data.arena_by_id(arena_id)
 	talent_bonuses = bonuses.duplicate()
 	var ch: Dictionary = Data.character_by_id(character_id)
 	var dmg_mult: float = float(ch["damage_mult"]) * (1.0 + float(bonuses.get("damage", 0.0)))
@@ -63,6 +71,7 @@ func start_run(run_seed: int, char_id: String = "ash_keeper", bonuses: Dictionar
 	passives = {}
 	enemies = []
 	projectiles = []
+	enemy_shots = []
 	pickups = []
 	effects = []
 	events = []
@@ -77,6 +86,9 @@ func start_run(run_seed: int, char_id: String = "ash_keeper", bonuses: Dictionar
 	damage_taken = 0.0
 	boss_spawned = false
 	boss_defeated = false
+	boss_ids_spawned = []
+	boss_ids_defeated = []
+	last_boss_type = ""
 	ended = false
 	victory = false
 	shards_earned = 0
@@ -108,6 +120,14 @@ func move_speed_total() -> float:
 
 func magnet_total() -> float:
 	return float(player["magnet"]) + 14.0 * float(passives.get("stride", 0))
+
+
+func damage_taken_mult() -> float:
+	return max(0.2, 1.0 - 0.06 * float(passives.get("grit", 0)))
+
+
+func echo_gain_mult() -> float:
+	return (1.0 + 0.12 * float(passives.get("tide", 0))) * float(arena.get("echo_mult", 1.0))
 
 
 func weapon_count() -> int:
@@ -144,10 +164,15 @@ func step(dt: float, move_dir: Vector2 = Vector2.ZERO) -> void:
 		if not surge_flags.has(i) and time >= float(Data.SURGE_TIMES[i]):
 			surge_flags[i] = true
 			_trigger_surge(i)
-	if not boss_spawned and time >= Data.BOSS_TIME:
-		boss_spawned = true
-		_spawn_enemy("watcher", pos + Vector2(0.0, -170.0))
-		events.append("boss")
+	for b in Data.BOSS_SCHEDULE:
+		var btype: String = str(b["type"])
+		if not boss_ids_spawned.has(btype) and time >= float(b["time"]):
+			boss_ids_spawned.append(btype)
+			last_boss_type = btype
+			_spawn_enemy(btype, Vector2.INF)
+			if btype == "watcher":
+				boss_spawned = true
+			events.append("boss")
 
 	# regular spawning
 	spawn_timer -= dt
@@ -168,6 +193,7 @@ func step(dt: float, move_dir: Vector2 = Vector2.ZERO) -> void:
 
 	_update_weapons(dt)
 	_update_projectiles(dt)
+	_update_enemy_shots(dt)
 	_update_enemies(dt)
 	_reap_enemies()
 	if not ended:
@@ -213,16 +239,18 @@ func _spawn_enemy(type_id: String, at: Vector2) -> Dictionary:
 			p = (player["pos"] as Vector2) + away.normalized() * 120.0
 			p.x = clampf(p.x, 16.0, Data.WORLD_SIZE.x - 16.0)
 			p.y = clampf(p.y, 16.0, Data.WORLD_SIZE.y - 16.0)
-	var hp_mult: float = Data.enemy_hp_mult(time)
-	var dmg_mult: float = Data.enemy_damage_mult(time)
+	var hp_mult: float = Data.enemy_hp_mult(time) * float(arena.get("enemy_hp", 1.0))
+	var dmg_mult: float = Data.enemy_damage_mult(time) * float(arena.get("enemy_damage", 1.0))
+	var spd_mult: float = float(arena.get("enemy_speed", 1.0))
 	var hp: float = float(base["hp"]) * hp_mult
+	var skill_cd: float = float(base.get("skill_cd", 0.0))
 	var e := {
 		"id": next_id,
 		"type": type_id,
 		"pos": p,
 		"hp": hp,
 		"max_hp": hp,
-		"speed": float(base["speed"]),
+		"speed": float(base["speed"]) * spd_mult,
 		"damage": float(base["damage"]) * dmg_mult,
 		"radius": float(base["radius"]),
 		"xp": int(base["xp"]),
@@ -231,6 +259,13 @@ func _spawn_enemy(type_id: String, at: Vector2) -> Dictionary:
 		"orb_cd": 0.0,
 		"flash": 0.0,
 		"boss": bool(base.get("boss", false)),
+		"boss_rank": int(base.get("boss_rank", 0)),
+		"skill": str(base.get("skill", "")),
+		"skill_cd": skill_cd,
+		"skill_timer": skill_cd * 0.55 + rng.randf_range(0.0, 0.6) if skill_cd > 0.0 else 0.0,
+		"skill_power": float(base.get("skill_power", 0.0)) * spd_mult,
+		"charge_time": 0.0,
+		"charge_dir": Vector2.ZERO,
 	}
 	next_id += 1
 	enemies.append(e)
@@ -322,7 +357,96 @@ func _update_weapons(dt: float) -> void:
 							_damage_enemy(e, dmg)
 					effects.append({"kind": "beam", "a": ppos, "b": endp, "radius": width, "life": 0.26, "max_life": 0.26})
 					w["timer"] = float(wd["cooldown"])
-		else: # projectile
+		elif kind == "chain":
+			w["timer"] = float(w["timer"]) - dt
+			if float(w["timer"]) <= 0.0:
+				var first: Dictionary = {}
+				var first_d: float = float(wd["range"]) * area_mult_total()
+				for e in enemies:
+					var d0: float = ppos.distance_to(e["pos"])
+					if d0 <= first_d and (first.is_empty() or d0 < first_d):
+						first = e
+						first_d = d0
+				if first.is_empty():
+					w["timer"] = 0.12
+				else:
+					var visited: Dictionary = {}
+					var pts: Array = []
+					var cur: Dictionary = first
+					var jumps: int = int(wd["count"])
+					var jump_range: float = max(70.0, float(wd["range"]) * area_mult_total() * 0.72)
+					for j in range(jumps):
+						if cur.is_empty():
+							break
+						visited[cur["id"]] = true
+						pts.append(cur["pos"])
+						_damage_enemy(cur, dmg)
+						var nxt: Dictionary = {}
+						var nd: float = jump_range
+						for e in enemies:
+							if visited.has(e["id"]):
+								continue
+							var dj: float = (cur["pos"] as Vector2).distance_to(e["pos"])
+							if dj <= nd and dj < nd:
+								nxt = e
+								nd = dj
+						cur = nxt
+					effects.append({"kind": "chain", "points": pts, "life": 0.24, "max_life": 0.24})
+					w["timer"] = float(wd["cooldown"])
+		elif kind == "boomerang":
+			w["timer"] = float(w["timer"]) - dt
+			if float(w["timer"]) <= 0.0:
+				var target3: Dictionary = _nearest_enemy(ppos)
+				if target3.is_empty():
+					w["timer"] = 0.12
+				else:
+					var bdir3: Vector2 = ((target3["pos"] as Vector2) - ppos)
+					if bdir3.length() < 0.01:
+						bdir3 = Vector2.RIGHT
+					bdir3 = bdir3.normalized()
+					var acnt: int = int(wd["count"])
+					for i in range(acnt):
+						var off: float = 0.0
+						if acnt > 1:
+							off = (TAU / float(acnt)) * float(i)
+						var adir: Vector2 = bdir3.rotated(off) if off != 0.0 else bdir3
+						projectiles.append({
+							"pos": ppos,
+							"vel": adir * float(wd["speed"]),
+							"damage": dmg,
+							"radius": float(wd["radius"]) * area_mult_total(),
+							"life": 4.5,
+							"pierce": 99,
+							"blast_radius": 0.0,
+							"blast_damage": 0.0,
+							"hits": {},
+							"boomerang": true,
+							"age": 0.0,
+							"return_time": float(wd["return_time"]),
+							"speed": float(wd["speed"]),
+							"spin": float(i) * 1.7,
+						})
+					w["timer"] = float(wd["cooldown"])
+		elif kind == "radial":
+			w["timer"] = float(w["timer"]) - dt
+			if float(w["timer"]) <= 0.0:
+				var rcnt: int = int(wd["count"])
+				for i in range(rcnt):
+					var ang: float = TAU * float(i) / float(rcnt)
+					var rdir := Vector2(cos(ang), sin(ang))
+					projectiles.append({
+						"pos": ppos,
+						"vel": rdir * float(wd["speed"]),
+						"damage": dmg,
+						"radius": float(wd["radius"]) * area_mult_total(),
+						"life": 1.15,
+						"pierce": int(wd.get("pierce", 0)),
+						"blast_radius": 0.0,
+						"blast_damage": 0.0,
+						"hits": {},
+					})
+				w["timer"] = float(wd["cooldown"])
+		else: # projectile (aimed, spread)
 			w["timer"] = float(w["timer"]) - dt
 			if float(w["timer"]) <= 0.0:
 				var target2: Dictionary = _nearest_enemy(ppos)
@@ -362,8 +486,25 @@ func _update_projectiles(dt: float) -> void:
 	for i in range(projectiles.size() - 1, -1, -1):
 		var pr: Dictionary = projectiles[i]
 		pr["life"] = float(pr["life"]) - dt
-		pr["pos"] = (pr["pos"] as Vector2) + (pr["vel"] as Vector2) * dt
-		var remove: bool = float(pr["life"]) <= 0.0 or not bounds.has_point(pr["pos"])
+		var remove: bool = float(pr["life"]) <= 0.0
+		if bool(pr.get("boomerang", false)):
+			pr["age"] = float(pr["age"]) + dt
+			var rt: float = float(pr["return_time"])
+			if float(pr["age"]) <= rt:
+				pr["pos"] = (pr["pos"] as Vector2) + (pr["vel"] as Vector2) * dt
+			else:
+				var home: Vector2 = (player["pos"] as Vector2) - (pr["pos"] as Vector2)
+				if home.length() < 18.0:
+					remove = true
+				else:
+					var spd: float = float(pr["speed"]) * 1.15
+					var hdir: Vector2 = home.normalized()
+					pr["pos"] = (pr["pos"] as Vector2) + hdir * spd * dt
+					pr["vel"] = hdir * spd
+		else:
+			pr["pos"] = (pr["pos"] as Vector2) + (pr["vel"] as Vector2) * dt
+			if not bounds.has_point(pr["pos"]):
+				remove = true
 		if not remove:
 			var hits: Dictionary = pr["hits"]
 			for e in enemies:
@@ -375,12 +516,42 @@ func _update_projectiles(dt: float) -> void:
 					if float(pr["blast_radius"]) > 0.0:
 						_damage_in_radius(pr["pos"], float(pr["blast_radius"]), float(pr["blast_damage"]))
 						effects.append({"kind": "blast", "pos": pr["pos"], "radius": float(pr["blast_radius"]), "life": 0.2, "max_life": 0.2})
-					pr["pierce"] = int(pr["pierce"]) - 1
-					if int(pr["pierce"]) < 0:
-						remove = true
-						break
+					if not bool(pr.get("boomerang", false)):
+						pr["pierce"] = int(pr["pierce"]) - 1
+						if int(pr["pierce"]) < 0:
+							remove = true
+							break
 		if remove:
 			projectiles.remove_at(i)
+
+
+func _fire_enemy_shot(pos: Vector2, dir: Vector2, speed: float, damage: float, radius: float = 4.5, life: float = 3.8) -> void:
+	if enemy_shots.size() >= 140:
+		return
+	enemy_shots.append({
+		"pos": pos,
+		"vel": dir.normalized() * speed,
+		"damage": damage,
+		"radius": radius,
+		"life": life,
+	})
+
+
+func _update_enemy_shots(dt: float) -> void:
+	var bounds := Rect2(-40, -40, Data.WORLD_SIZE.x + 80, Data.WORLD_SIZE.y + 80)
+	for i in range(enemy_shots.size() - 1, -1, -1):
+		var sh: Dictionary = enemy_shots[i]
+		sh["life"] = float(sh["life"]) - dt
+		sh["pos"] = (sh["pos"] as Vector2) + (sh["vel"] as Vector2) * dt
+		var remove: bool = float(sh["life"]) <= 0.0 or not bounds.has_point(sh["pos"])
+		if not remove and (sh["pos"] as Vector2).distance_to(player["pos"]) <= float(sh["radius"]) + Data.PLAYER_RADIUS:
+			_hurt_player(float(sh["damage"]))
+			remove = true
+			if ended:
+				enemy_shots.remove_at(i)
+				return
+		if remove:
+			enemy_shots.remove_at(i)
 
 
 func _update_enemies(dt: float) -> void:
@@ -394,13 +565,50 @@ func _update_enemies(dt: float) -> void:
 			e["orb_cd"] = float(e["orb_cd"]) - dt
 		var to_player: Vector2 = ppos - (e["pos"] as Vector2)
 		var d: float = to_player.length()
-		if d > 0.01:
-			var dir: Vector2 = to_player / d
-			var ep: Vector2 = (e["pos"] as Vector2) + dir * float(e["speed"]) * dt
+		var aim: Vector2 = to_player / d if d > 0.01 else Vector2.RIGHT
+		# boss skills
+		var sk: String = str(e.get("skill", ""))
+		if sk != "" and float(e.get("charge_time", 0.0)) <= 0.0:
+			e["skill_timer"] = float(e["skill_timer"]) - dt
+			if float(e["skill_timer"]) <= 0.0:
+				e["skill_timer"] = float(e["skill_cd"])
+				match sk:
+					"charge":
+						e["charge_time"] = 0.9
+						e["charge_dir"] = aim
+						effects.append({"kind": "telegraph", "pos": e["pos"], "dir": aim, "life": 0.35, "max_life": 0.35, "radius": float(e["radius"]) * 4.0})
+					"volley":
+						var nshots := 8
+						var spd: float = float(e["skill_power"])
+						var vdmg: float = float(e["damage"]) * 0.65
+						for k in range(nshots):
+							var ang: float = TAU * float(k) / float(nshots) + time * 0.3
+							_fire_enemy_shot(e["pos"] as Vector2, Vector2(cos(ang), sin(ang)), spd, vdmg, 4.5, 3.6)
+					"aimed":
+						var aspd: float = float(e["skill_power"])
+						var admg: float = float(e["damage"]) * 0.6
+						for k in range(3):
+							var off: float = (float(k) - 1.0) * 0.22
+							_fire_enemy_shot(e["pos"] as Vector2, aim.rotated(off), aspd, admg, 4.0, 3.8)
+		var contact: float = float(e["radius"]) + Data.PLAYER_RADIUS
+		if float(e.get("charge_time", 0.0)) > 0.0:
+			e["charge_time"] = max(0.0, float(e["charge_time"]) - dt)
+			var ep: Vector2 = (e["pos"] as Vector2) + (e["charge_dir"] as Vector2) * float(e["skill_power"]) * dt
 			ep.x = clampf(ep.x, 4.0, Data.WORLD_SIZE.x - 4.0)
 			ep.y = clampf(ep.y, 4.0, Data.WORLD_SIZE.y - 4.0)
 			e["pos"] = ep
-		if d <= float(e["radius"]) + Data.PLAYER_RADIUS and float(e["atk_cd"]) <= 0.0:
+		elif d > 0.01:
+			# Walk toward the player but settle on a contact ring (never overlap the keeper).
+			var ep2: Vector2 = e["pos"]
+			var spd2: float = float(e["speed"])
+			if d > contact + 0.25:
+				ep2 = ep2 + aim * min(spd2 * dt, d - contact)
+			elif d < contact - 1.0:
+				ep2 = ep2 - aim * min(spd2 * dt * 0.8, contact - d)
+			ep2.x = clampf(ep2.x, 4.0, Data.WORLD_SIZE.x - 4.0)
+			ep2.y = clampf(ep2.y, 4.0, Data.WORLD_SIZE.y - 4.0)
+			e["pos"] = ep2
+		if d <= contact + 0.6 and float(e["atk_cd"]) <= 0.0:
 			_hurt_player(float(e["damage"]))
 			e["atk_cd"] = 0.85
 			if ended:
@@ -410,6 +618,7 @@ func _update_enemies(dt: float) -> void:
 func _hurt_player(amount: float) -> void:
 	if ended or amount <= 0.0:
 		return
+	amount *= damage_taken_mult()
 	player["hp"] = max(0.0, float(player["hp"]) - amount)
 	player["hurt_flash"] = 0.2
 	damage_taken += amount
@@ -429,10 +638,15 @@ func _reap_enemies() -> void:
 		pickups.append({"pos": e["pos"], "xp": int(e["xp"]), "echo": int(e["echo"])})
 		effects.append({"kind": "death", "pos": e["pos"], "radius": float(e["radius"]) * 2.0, "life": 0.22, "max_life": 0.22})
 		if bool(e["boss"]):
-			boss_defeated = true
-			events.append("boss_down")
-			_end_run(true)
-			return
+			boss_ids_defeated.append(str(e["type"]))
+			if str(e["type"]) == "watcher":
+				boss_defeated = true
+				events.append("boss_down")
+				_end_run(true)
+				return
+			else:
+				events.append("elite_down")
+				effects.append({"kind": "echo_clear", "pos": e["pos"], "radius": 110.0, "life": 0.45, "max_life": 0.45})
 
 
 func _update_pickups(dt: float) -> void:
@@ -457,7 +671,7 @@ func _update_pickups(dt: float) -> void:
 func _collect_pickup(pk: Dictionary) -> void:
 	var xp: int = int(pk["xp"])
 	resonance += xp
-	var echo_gain: int = int(pk["echo"])
+	var echo_gain: int = max(1, int(round(float(int(pk["echo"])) * echo_gain_mult())))
 	echo_meter += echo_gain
 	echoes_collected += echo_gain
 	if echo_meter >= Data.ECHO_CLEAR_MAX:
@@ -478,7 +692,7 @@ func _collect_pickup(pk: Dictionary) -> void:
 
 func _echo_clear() -> void:
 	echo_clears += 1
-	player["hp"] = min(float(player["max_hp"]), float(player["hp"]) + 10.0)
+	player["hp"] = min(float(player["max_hp"]), float(player["hp"]) + 14.0)
 	effects.append({"kind": "echo_clear", "pos": player["pos"], "radius": 280.0, "life": 0.6, "max_life": 0.6})
 	events.append("echo_clear")
 	for i in range(enemies.size() - 1, -1, -1):
@@ -518,16 +732,9 @@ func _update_effects(dt: float) -> void:
 
 # ---------------------------------------------------------------- upgrades
 
-func _shuffle(arr: Array) -> void:
-	for i in range(arr.size() - 1, 0, -1):
-		var j: int = rng.randi_range(0, i)
-		var tmp: Variant = arr[i]
-		arr[i] = arr[j]
-		arr[j] = tmp
-
-
-func _roll_choices() -> Array:
+func _candidate_pool() -> Array:
 	var pool: Array = []
+	var wanted_passives: Dictionary = {}
 	for w in weapons:
 		var wid: String = str(w["id"])
 		var wd: Dictionary = Data.weapon_by_id(wid)
@@ -537,7 +744,7 @@ func _roll_choices() -> Array:
 		if lv < 5:
 			var nxt: Dictionary = Data.weapon_at_level(wid, lv + 1)
 			pool.append({
-				"kind": "weapon_up", "id": wid,
+				"kind": "weapon_up", "id": wid, "weight": 1.6,
 				"label": "%s  Lv %d" % [wd["name"], lv + 1],
 				"desc": str(wd["desc"]),
 				"next": nxt,
@@ -546,20 +753,23 @@ func _roll_choices() -> Array:
 			var evo_id: String = str(wd.get("evolve", ""))
 			var req_passive: String = str(wd.get("evolve_passive", ""))
 			var req_level: int = int(wd.get("evolve_level", 2))
-			if evo_id != "" and Data.WEAPONS.has(evo_id) and int(passives.get(req_passive, 0)) >= req_level:
-				var evo: Dictionary = Data.WEAPONS[evo_id]
-				pool.append({
-					"kind": "evolve", "id": wid, "to": evo_id,
-					"label": "EVOLVE: %s" % evo["name"],
-					"desc": str(evo["desc"]),
-				})
+			if evo_id != "" and Data.WEAPONS.has(evo_id):
+				wanted_passives[req_passive] = true
+				if int(passives.get(req_passive, 0)) >= req_level:
+					var evo: Dictionary = Data.WEAPONS[evo_id]
+					pool.append({
+						"kind": "evolve", "id": wid, "to": evo_id, "weight": 8.0,
+						"label": "EVOLVE: %s" % evo["name"],
+						"desc": str(evo["desc"]),
+					})
 	if weapons.size() < Data.MAX_WEAPON_SLOTS:
+		var new_w: float = 1.05 if weapons.size() < 3 else 0.62
 		for wid2 in Data.WEAPONS.keys():
 			var wd2: Dictionary = Data.WEAPONS[wid2]
 			if bool(wd2.get("evolved", false)) or has_weapon(wid2):
 				continue
 			pool.append({
-				"kind": "new_weapon", "id": wid2,
+				"kind": "new_weapon", "id": wid2, "weight": new_w,
 				"label": "NEW WEAPON: %s" % wd2["name"],
 				"desc": str(wd2["desc"]),
 			})
@@ -568,15 +778,39 @@ func _roll_choices() -> Array:
 		if plv < int(Data.PASSIVES[pid]["max"]):
 			pool.append({
 				"kind": "passive", "id": pid,
+				"weight": 1.5 if wanted_passives.has(pid) else 1.0,
 				"label": "%s  Lv %d" % [Data.PASSIVES[pid]["name"], plv + 1],
 				"desc": str(Data.PASSIVES[pid]["desc"]),
 			})
-	_shuffle(pool)
+	var hp_ratio: float = float(player["hp"]) / max(1.0, float(player["max_hp"]))
+	pool.append({
+		"kind": "heal", "id": "heal",
+		"weight": 1.8 if hp_ratio < 0.5 else 0.3,
+		"label": "SECOND WIND",
+		"desc": "Restore 30 health.",
+	})
+	return pool
+
+
+func _roll_choices() -> Array:
+	var pool: Array = _candidate_pool()
 	var out: Array = []
-	for c in pool:
-		if out.size() >= 3:
-			break
-		out.append(c)
+	while out.size() < 3 and not pool.is_empty():
+		var total := 0.0
+		for c in pool:
+			total += float(c["weight"])
+		var r: float = rng.randf() * total
+		var acc := 0.0
+		var pick: int = pool.size() - 1
+		for i in range(pool.size()):
+			acc += float(pool[i]["weight"])
+			if r <= acc:
+				pick = i
+				break
+		var chosen: Dictionary = pool[pick]
+		pool.remove_at(pick)
+		chosen.erase("weight")
+		out.append(chosen)
 	while out.size() < 3:
 		out.append({
 			"kind": "heal", "id": "heal",
@@ -634,9 +868,10 @@ func _end_run(win: bool) -> void:
 	victory = win
 	pending_levels = 0
 	current_choices = []
+	var bonus_bosses: float = float(boss_ids_defeated.size()) * 2.0
 	var base: float = 12.0 if win else 3.0
-	var gain: float = base + float(kills) / 14.0 + time / 45.0 + float(echo_clears) * 3.0
-	gain *= 1.0 + float(talent_bonuses.get("shards", 0.0))
+	var gain: float = base + float(kills) / 14.0 + time / 45.0 + float(echo_clears) * 3.0 + bonus_bosses
+	gain *= (1.0 + float(talent_bonuses.get("shards", 0.0))) * float(arena.get("shard_mult", 1.0))
 	shards_earned = int(round(gain))
 	events.append("victory" if win else "defeat")
 

@@ -64,11 +64,38 @@ func _force_build() -> void:
 	r.level = 12
 
 
+func _force_build_chain() -> void:
+	var r = main.run
+	r.weapons = [
+		{"id": "storm_loom", "level": 1, "timer": 0.0, "orbit_angle": 0.0, "orbs": [], "evolved": true},
+		{"id": "ruin_wheel", "level": 1, "timer": 0.2, "orbit_angle": 0.0, "orbs": [], "evolved": true},
+		{"id": "cinder_crown", "level": 1, "timer": 0.1, "orbit_angle": 0.0, "orbs": [], "evolved": true},
+		{"id": "ash_halo", "level": 1, "timer": 0.0, "orbit_angle": 0.3, "orbs": [], "evolved": true},
+	]
+	r.passives = {"heat": 3, "grit": 2, "tide": 2, "ash": 1}
+	r.player["max_hp"] = 112.0
+	r.player["hp"] = 86.0
+	r.level = 15
+
+
+func _force_build_nova() -> void:
+	var r = main.run
+	r.weapons = [
+		{"id": "nova_choir", "level": 1, "timer": 0.0, "orbit_angle": 0.0, "orbs": [], "evolved": true},
+		{"id": "ash_halo", "level": 1, "timer": 0.0, "orbit_angle": 0.7, "orbs": [], "evolved": true},
+		{"id": "sun_lance", "level": 1, "timer": 0.05, "orbit_angle": 0.0, "orbs": [], "evolved": true},
+		{"id": "kiln_quake", "level": 1, "timer": 0.3, "orbit_angle": 0.0, "orbs": [], "evolved": true},
+	]
+	r.passives = {"tide": 3, "grit": 2, "heat": 2, "stride": 2}
+	r.player["max_hp"] = 98.0
+	r.player["hp"] = 64.0
+	r.level = 16
+
+
 func _capture() -> void:
 	main = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(main)
 	await create_timer(0.6).timeout
-	# slow the ambience slightly for a stable menu shot
 	await _snap("01-menu.png")
 
 	# ---- 02: early run
@@ -97,13 +124,19 @@ func _capture() -> void:
 	_force_build()
 	main.run.time = 420.2
 	main.run.spawn_timer = 5.0
-	if not main.run.boss_spawned:
-		main.run.boss_spawned = true
-		main.run._spawn_enemy("watcher", (main.run.player["pos"] as Vector2) + Vector2(20, -120))
+	main.run.boss_spawned = true
+	main.run.boss_ids_spawned = ["warden", "choir", "watcher"]
+	main.run.boss_ids_defeated = ["warden", "choir"]
+	main.run.last_boss_type = "watcher"
+	main.run._spawn_enemy("watcher", (main.run.player["pos"] as Vector2) + Vector2(20, -120))
 	for i in range(10):
 		var ang: float = TAU * float(i) / 10.0
 		main.run._spawn_enemy("shade" if i % 3 else "brute", (main.run.player["pos"] as Vector2) + Vector2(cos(ang), sin(ang)) * (90.0 + (i % 3) * 22.0))
-	_sim(2.2, "drift", false)
+	_sim(1.4, "drift", false)
+	for e in main.run.enemies:
+		if bool(e.get("boss", false)):
+			e["skill_timer"] = 0.05
+	_sim(0.7, "drift", false)
 	main.toast_label.modulate.a = 0.0
 	await _snap("04-watcher.png")
 
@@ -135,10 +168,12 @@ func _capture() -> void:
 	await _snap("07-talents.png")
 
 	# ---- 08: keepers overlay
+	main.meta.shards = 500
 	main.meta.unlock_character("brickwright")
+	main.meta.unlock_character("glass_monk")
 	main.meta.shards = 132
-	main.selected_char = "brickwright"
-	main.meta.last_character = "brickwright"
+	main.selected_char = "glass_monk"
+	main.meta.last_character = "glass_monk"
 	main._open_characters()
 	await _snap("08-keepers.png")
 
@@ -146,6 +181,73 @@ func _capture() -> void:
 	main._back_to_menu()
 	main._open_howto()
 	await _snap("09-how-to.png")
+
+	# ---- 10: arena select
+	main._back_to_menu()
+	main.meta.victories = max(main.meta.victories, 3)
+	main.selected_arena = "dead_mound"
+	main._open_arenas()
+	await _snap("10-arena-select.png")
+
+	# ---- 11: The Brick Kiln - Kiln Warden charge + Hollow Choir volley
+	main.debug_start_run(20261218, "glass_monk", "brick_kiln")
+	_sim(16.0, "circle")
+	_force_build_chain()
+	main.run.time = 160.0
+	main.run.spawn_timer = 5.0
+	var p11: Vector2 = main.run.player["pos"]
+	main.run._spawn_enemy("choir", p11 + Vector2(46, -136))
+	main.run.boss_ids_spawned.append("choir")
+	for i in range(12):
+		var ang2: float = TAU * float(i) / 12.0
+		main.run._spawn_enemy("shade" if i % 4 else "runner", p11 + Vector2(cos(ang2), sin(ang2)) * (84.0 + (i % 3) * 20.0))
+	_sim(0.6, "drift", false)
+	for e in main.run.enemies:
+		if str(e.get("type", "")) in ["warden", "choir"]:
+			e["skill_timer"] = 0.04
+	_sim(0.66, "drift", false)
+	main.toast_label.modulate.a = 0.0
+	main._refresh_hud(true)
+	await _snap("11-brick-kiln.png")
+
+	# ---- 12: The Drowned Gate - Cinder Acolyte with Nova Choir
+	main.debug_start_run(20261219, "cinder_acolyte", "drowned_gate")
+	_sim(14.0, "circle")
+	_force_build_nova()
+	main.run.time = 58.0
+	main.run.spawn_timer = 5.0
+	var p12: Vector2 = main.run.player["pos"]
+	for i in range(14):
+		var ang3: float = TAU * float(i) / 14.0
+		main.run._spawn_enemy("shade" if i % 3 else "brute", p12 + Vector2(cos(ang3), sin(ang3)) * (80.0 + (i % 4) * 18.0))
+	_sim(0.5, "drift", false)
+	main.toast_label.modulate.a = 0.0
+	await _snap("12-drowned-gate.png")
+
+	# ---- 13: The Hollow Crown - Watcher among the columns
+	main.debug_start_run(20261220, "tide_bearer", "hollow_crown")
+	_sim(12.0, "circle")
+	_force_build()
+	main.run.time = 420.2
+	main.run.spawn_timer = 5.0
+	main.run.boss_spawned = true
+	main.run.boss_ids_spawned = ["warden", "choir", "watcher"]
+	main.run.boss_ids_defeated = ["warden", "choir"]
+	main.run.last_boss_type = "watcher"
+	var p13: Vector2 = main.run.player["pos"]
+	main.run._spawn_enemy("watcher", p13 + Vector2(-24, -128))
+	main.run._spawn_enemy("choir", p13 + Vector2(110, -40))
+	main.run.boss_ids_spawned.append("choir")
+	for i in range(10):
+		var ang4: float = TAU * float(i) / 10.0
+		main.run._spawn_enemy("shade" if i % 3 else "runner", p13 + Vector2(cos(ang4), sin(ang4)) * (92.0 + (i % 3) * 20.0))
+	_sim(0.6, "drift", false)
+	for e in main.run.enemies:
+		if bool(e.get("boss", false)):
+			e["skill_timer"] = 0.04
+	_sim(0.66, "drift", false)
+	main.toast_label.modulate.a = 0.0
+	await _snap("13-hollow-crown.png")
 
 	var cap := "user://dead_mound_capture_save.json"
 	if FileAccess.file_exists(cap):

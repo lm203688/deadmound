@@ -1,6 +1,6 @@
 # The Hidden Ones: Dead Mound
 
-A gothic **survivor-like** vertical slice in **Godot 4.8** for iPhone / iPad. Eight minutes, one arena, auto-firing weapons, a three-choice level-up every level, four evolvable weapon lines, an Echo Tide screen-clear, and one boss: **The Watcher**.
+A gothic **survivor-like** built in **Godot 4.8** for iPhone / iPad. Eight minutes, four arenas, six Keepers, auto-firing weapons, a three-choice level-up every level, seven evolvable weapon lines, an Echo Tide screen-clear, and three bosses — the Kiln Warden (2:30), the Hollow Choir (5:15) and **The Watcher** (7:00).
 
 Part of the *Hidden Ones* anthology (G01). Design source: [`../hidden-ones-design.md`](../hidden-ones-design.md).
 
@@ -10,68 +10,85 @@ Part of the *Hidden Ones* anthology (G01). Design source: [`../hidden-ones-desig
 2. Open `project.godot`, or from this folder: `godot --path .`
 3. Move by **dragging on the arena** (touch) or **WASD / arrow keys** (desktop). Weapons fire automatically. Esc pauses.
 
-Persistent progress autosaves to `user://dead_mound_save.json`. Test/capture runs with `--capture` use a separate file and never touch a player's save.
+Persistent progress autosaves to `user://dead_mound_save.json` (save version 2). Test/capture runs with `--capture` use a separate file and never touch a player's save. Version 1 saves load cleanly and gain the arena fields on next save.
 
 ## The loop
 
 - **Survive 8:00.** Kill shades, runners and brutes; they drop embers (XP + Echo).
-- **Level up → choose 1 of 3** gifts: new weapon, weapon level, passive, heal, or an **evolution**.
-- **Evolve:** raise a weapon to Lv 5 and take its partner passive to rank 2. New weapons are only offered at base tier.
+- **Level up → choose 1 of 3** weighted gifts: new weapon, weapon level, passive, heal, or an **evolution**. Evolution candidates and upgrades for owned weapons are weighted higher than fresh arms or passives.
+- **Evolve:** raise a weapon to Lv 5 and take its partner passive to rank 2. New weapons are only offered at base tier. Max 5 weapon slots.
   - Ember Dart + Heat → **Sun Lance**
   - Ash Ring + Ash → **Ash Halo**
   - Brick Burst + Stride → **Kiln Quake**
   - Kiln Beam + Heat → **Cinder Crown**
-- **Echo Tide:** fill 40 Echo to wipe every lesser enemy, deal 180 to the boss, and heal 10 HP.
+  - Spark Chain + Heat → **Storm Loom**
+  - Cinder Axe + Grit → **Ruin Wheel**
+  - Shard Volley + Tide → **Nova Choir**
+- **Echo Tide:** fill 40 Echo to wipe every lesser enemy, deal 180 to **every boss** on the field, and heal 14 HP.
 - **Surges** hit at 2:00, 4:00 and 6:00 (12 seconds of faster, denser spawns and a ring burst).
-- **The Watcher** rises at 7:00. Kill it, or outlast the night to 8:00.
-- **Meta:** runs pay shards. Six talent branches × 10 ranks (60 nodes) and two unlockable keepers persist between runs.
-- **Daily Night:** same seed for everyone on the same date (`DEADMOUNDYYYY-MM-DD`).
+- **Bosses:** the **Kiln Warden** rises at 2:30 and charges in a telegraphed line; the **Hollow Choir** rises at 5:15 and fires eight-way shot volleys; **The Watcher** rises at 7:00 and fires aimed three-shot fans. Early bosses can be killed for bonus shards and a small clear pulse; killing the Watcher (or surviving to 8:00) wins the run.
+- **Arenas:** The Dead Mound is open from the start; The Brick Kiln unlocks after 1 win (faster enemies, +15% shards), The Drowned Gate after 2 wins (tougher enemies, +15% Echo, +15% shards), The Hollow Crown after 3 wins (faster, tougher, harder-hitting enemies, +30% shards).
+- **Meta:** runs pay shards. Six talent branches × 10 ranks (60 nodes) and five unlockable Keepers persist between runs.
+- **Daily Night:** same seed for everyone on the same date (`DEADMOUNDYYYY-MM-DD`) in the currently selected arena.
 - **Input / inclusivity:** English-only UI, no ads, no IAP, no accounts, no analytics, no blood/gore (enemies burst into brick dust). Designed for 12+.
 
-## Slice content
+## M1 content (implemented)
 
-| Item | Vertical slice (implemented) | Full G01 target |
+| Item | M1 build | Full G01 target |
 |---|---|---|
-| Keepers | 3 (Ash Keeper, Brickwright, Bell Dancer) | 6 |
-| Weapons | 8 (4 base + 4 evolutions) | 28 |
-| Passives | 4 (Heat, Ash, Stride, Vitality; max 5) | more |
-| Enemies | 3 + 1 boss (Shade, Runner, Brute, The Watcher) | more + 3 bosses |
-| Arena | 1 (The Dead Mound, 720×1280 world, 360×640 camera base) | 4 variants |
+| Keepers | **6** — Ash Keeper, Brickwright (80), Bell Dancer (160), Glass Monk (240), Tide Bearer (320), Cinder Acolyte (400) | 6 |
+| Weapons | **14** — 7 base + 7 evolutions (projectile, orbit, nova, beam, chain, boomerang, radial) | 28 |
+| Passives | **6** — Heat, Ash, Stride, Vitality, Grit (−6% damage taken/lvl), Tide (+12% Echo gain/lvl); max 5 | 6 |
+| Enemies | **3 lesser + 3 bosses** — Shade, Runner, Brute; Kiln Warden (charge), Hollow Choir (volley), The Watcher (aimed) | done |
+| Arenas | **4** — Dead Mound, Brick Kiln, Drowned Gate, Hollow Crown (own palette/props, stat & reward modifiers) | 4 |
 | Talent tree | 60 nodes (persistent) | 60 nodes |
-| Run length | 8:00 (boss 7:00; surges 2:00/4:00/6:00) | 8:00 |
-| Modes | Play, Daily seed, Talents, Keepers, How-to-play | + more maps/characters |
+| Run length | 8:00 (bosses 2:30 / 5:15 / 7:00; surges 2:00 / 4:00 / 6:00) | 8:00 |
+| Modes | Play (arena → Keeper), Daily seed, Talents, How-to-play | + more maps/characters |
+
+### Keeper roster
+
+| Keeper | HP | Speed | Power | Area | Magnet | Starter | Shard cost |
+|---|---|---|---|---|---|---|---|
+| Ash Keeper | 100 | 92 | 1.00× | 1.00× | 38 | Ember Dart | free |
+| Brickwright | 130 | 82 | 1.15× | 1.12× | 34 | Brick Burst | 80 |
+| Bell Dancer | 92 | 108 | 0.95× | 1.00× | 54 | Ash Ring | 160 |
+| Glass Monk | 98 | 86 | 1.05× | 1.05× | 40 | Spark Chain | 240 |
+| Tide Bearer | 112 | 88 | 1.00× | 1.10× | 52 | Cinder Axe | 320 |
+| Cinder Acolyte | 80 | 112 | 1.22× | 1.00× | 40 | Shard Volley | 400 |
 
 ## Project layout
 
 ```
 project.godot              Godot 4.8 config (GL Compatibility, 360x640 base, portrait, expand)
 scenes/Main.tscn           single root Node2D + scripts/main.gd
-scripts/dead_mound_data.gd data layer: characters, weapons/evolutions, passives, enemies, talents, formulas
-scripts/run_state.gd       pure deterministic run simulation (movement, spawns, weapons, pickups, upgrades)
-scripts/meta_state.gd      persistent meta: shards, talents, unlocked keepers, JSON save/load
-scripts/main.gd            UI + input + run loop assembled in code (HUD, menu, overlays)
-scripts/arena_view.gd      custom-drawn arena, entities, FX and menu ambience
+scripts/dead_mound_data.gd data layer: arenas, characters, 14 weapons/evolutions, 6 passives, 6 enemies/bosses, talents, formulas
+scripts/run_state.gd       pure deterministic run simulation (movement, spawns, weapon kinds, boss skills, pickups, upgrades)
+scripts/meta_state.gd      persistent meta: shards, talents, unlocked keepers, arena wins/unlocks, JSON save/load (v2)
+scripts/main.gd            UI + input + run loop assembled in code (HUD, menu, arena/keeper select, overlays)
+scripts/arena_view.gd      custom-drawn world: four arena themes, boss/shots/chain FX, menu ambience
 scripts/capture_shots.gd   deterministic screenshot lane (720x1280, tall, iPad)
 tools/gen_assets.py        deterministic 1024px app icon + 7 procedural SFX WAVs
 tools/make_store_shots.py  composes 6 iPhone + 6 iPad store screenshots from captures
-tests/test_rules.gd        182-check rules/data/meta/determinism suite
-tests/test_playthrough.gd  84-check real-scene flow (menus, drag, pause, level-up, boss, win/lose)
-shots/                     9 captured frames at 720x1280 (also shots-tall/, shots-ipad/)
+tests/test_rules.gd        543-check rules/data/meta/determinism suite
+tests/test_playthrough.gd  106-check real-scene flow (menus, arena unlock, drag, pause, level-up, bosses, win/lose)
+shots/                     13 captured frames at 720x1280 (also shots-tall/, shots-ipad/)
 store/shots/               iphone-01..06.png + ipad-01..06.png (1320x2868 / 2064x2752)
 .github/workflows/ci.yml   Linux headless import, rules, playthrough, Xvfb captures, store compose
 assets/                    generated icon + audio (regenerable)
 export_presets.cfg         iOS export preset (bundle com.lixing.deadmound, team 98KA35Y747)
 ```
 
+Captured frames (`shots/`): `01-menu`, `02-early-run`, `03-level-up`, `04-watcher`, `05-echo-tide`, `06-victory`, `07-talents`, `08-keepers`, `09-how-to`, `10-arena-select`, `11-brick-kiln` (Warden + Choir + Storm Loom/Ruin Wheel), `12-drowned-gate` (Nova Choir), `13-hollow-crown` (Watcher among the columns).
+
 ## Test & captures
 
 ```bash
 GODOT=/path/to/Godot_v4.8-stable_linux.x86_64
 
-# rules + meta + determinism (182 checks)
+# rules + meta + determinism (543 checks)
 $GODOT --headless --path . -s res://tests/test_rules.gd
 
-# main-scene flow test (84 checks; isolated capture save)
+# main-scene flow test (106 checks; isolated capture save)
 $GODOT --headless --fixed-fps 60 --path . -s res://tests/test_playthrough.gd -- --capture
 
 # captures -> shots/*.png (720x1280)
@@ -106,20 +123,12 @@ Capture/test runs set `--capture` to isolate the save and reset meta for repeata
 
 ## Balance notes
 
-Headless kiting-bot sweep (3 keepers × 5 seeds, 0.05 s steps, greedy upgrade picker): **12/15 runs
-won** at the slice tuning (enemy contact: shade 6, runner 5, brute 12, watcher 16; 6% max-HP heal
-per level; +10 HP per Echo Tide). Losses cluster around the 2:00 / 4:00 surges, which is the
-intended difficulty spike. The sweep is a sanity check, not a committed test.
+Headless kiting-bot sweep (zero talents, 0.05 s steps, greedy upgrade picker that sweeps nearby embers), 5 seeds per Keeper on the arena available to a fresh save: **20/30 runs won overall**, **11/15 (73%) in The Dead Mound** with the three starter Keepers, 9/15 across the three deeper arenas with zero meta progression. Tuning highlights for M1: enemies now settle on a contact ring rather than overlapping the keeper (so orbit weapons connect); Ash Ring/Halo orbit radius tightened to match; base weapons buffed ~10–25%; boss 1 charge slowed to 130 and held on a 5.2 s cadence; Choir HP 480; enemy damage drift softened to `1 + (t/60)·0.03`; level curve `7 + (level−1)·5`; Echo Tide heals 14. The sweep script was temporary and is not committed.
 
 ## Status
 
-- **Done (slice/M0):** complete 8-minute run loop, 3 keepers, 4 base + 4 evolved weapons, 4 passives,
-  3 enemies + Watcher boss, surges, Echo Tide, 60-node talent tree, Daily seed, persistent save,
-  procedural icon + SFX, 182 rules checks + 84 flow checks green, 9 frames × 3 resolutions,
-  6+6 store screenshots composed and reviewed.
-- **Next (M1 → 1.0):** more weapons/evolutions, 2 more keepers, 2 more bosses, arena variants,
-  balance pass, heat-haze shader, real-device pass, then App Store Connect setup, TestFlight and review.
-- **Not started:** iOS archive/build pipeline wiring for this repo (preset is present; no CI export yet),
-  ASC app record, privacy policy / support pages, final store copy.
-- **Portfolio context:** LowTide 1.0 (App ID 6848390054) is `WAITING_FOR_REVIEW`; Dead Mound is the
-  next title in the Hidden Ones slate and has not been registered with Apple yet.
+- **Done (M0):** vertical slice — 3 keepers, 4+4 weapons, 4 passives, Watcher, one arena, 60 talents, daily seed, save v1, 182 rules + 84 flow checks, 9 frames × 3 resolutions.
+- **Done (M1):** 6 Keepers, 7 base + 7 evolved weapons (chain, boomerang, radial added), 6 passives (Grit, Tide), 3 bosses with distinct skills and shot patterns, 4 arenas with unlocks/modifiers/own themes, weighted upgrade pool, boss bar naming the active boss, arena-select overlay, save v2, 543 rules + 106 flow checks green, 13 frames × 3 resolutions, 6+6 store shots recomposed.
+- **Next (M2 → 1.0):** endless post-8:00 mode or second wave layer, heat-haze shader / hit-stop polish, accessibility settings, iOS archive/build around the existing export preset, ASC app record, TestFlight, review.
+- **Not started:** iOS archive/build pipeline wiring for this repo (preset is present; no CI export yet), ASC app record.
+- **Portfolio context:** LowTide 1.0 (App ID 6848390054) is `WAITING_FOR_REVIEW`; Dead Mound is the next title in the Hidden Ones slate and has not been registered with Apple yet. Pages: https://lm203688.github.io/deadmound/

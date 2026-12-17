@@ -1,6 +1,7 @@
 extends RefCounted
 ## Static design data for "Hidden Ones: Dead Mound" (G01, Survivor-like).
-## Pure data: weapons, evolutions, passives, enemies, characters, talents, timeline.
+## Pure data: arenas, weapons, evolutions, passives, enemies/bosses, characters,
+## talents and the eight-minute timeline.
 
 const TITLE := "THE HIDDEN ONES: DEAD MOUND"
 const BASE_SIZE := Vector2(360, 640)
@@ -8,12 +9,18 @@ const WORLD_SIZE := Vector2(720, 1280)
 const RUN_DURATION := 480.0
 const BOSS_TIME := 420.0
 const SURGE_TIMES := [120.0, 240.0, 360.0]
+# Three bosses per run; the last one (watcher) is the final boss.
+const BOSS_SCHEDULE := [
+	{"time": 150.0, "type": "warden"},
+	{"time": 315.0, "type": "choir"},
+	{"time": 420.0, "type": "watcher"},
+]
 const ECHO_CLEAR_MAX := 40
 const MAX_ENEMIES := 220
 const MAX_WEAPON_SLOTS := 5
 const MAX_PASSIVE_LEVEL := 5
 const PLAYER_RADIUS := 8.0
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 
 # Accent: dead-mound orange over ash neutrals.
 const C := {
@@ -33,6 +40,39 @@ const C := {
 	"danger": Color("d9533f"),
 }
 
+# Four arena variants, unlocked by career victories (0 / 1 / 2 / 3 wins).
+const ARENA_ORDER := ["dead_mound", "brick_kiln", "drowned_gate", "hollow_crown"]
+const ARENAS := {
+	"dead_mound": {
+		"name": "The Dead Mound",
+		"desc": "The first mound. Plain ash, honest echoes.",
+		"unlock_wins": 0,
+		"enemy_speed": 1.0, "enemy_hp": 1.0, "enemy_damage": 1.0,
+		"echo_mult": 1.0, "shard_mult": 1.0,
+	},
+	"brick_kiln": {
+		"name": "The Brick Kiln",
+		"desc": "Kiln vents glow underfoot. Enemies move faster; shards flow warmer.",
+		"unlock_wins": 1,
+		"enemy_speed": 1.08, "enemy_hp": 1.0, "enemy_damage": 1.0,
+		"echo_mult": 1.0, "shard_mult": 1.15,
+	},
+	"drowned_gate": {
+		"name": "The Drowned Gate",
+		"desc": "Black water remembers. Embers pull harder; the dead are tougher.",
+		"unlock_wins": 2,
+		"enemy_speed": 1.0, "enemy_hp": 1.10, "enemy_damage": 1.0,
+		"echo_mult": 1.15, "shard_mult": 1.15,
+	},
+	"hollow_crown": {
+		"name": "The Hollow Crown",
+		"desc": "Columns of a forgotten court. Everything hits harder; shards fall rich.",
+		"unlock_wins": 3,
+		"enemy_speed": 1.05, "enemy_hp": 1.05, "enemy_damage": 1.10,
+		"echo_mult": 1.0, "shard_mult": 1.30,
+	},
+}
+
 const CHARACTERS := {
 	"ash_keeper": {
 		"name": "Ash Keeper",
@@ -49,8 +89,26 @@ const CHARACTERS := {
 	"bell_dancer": {
 		"name": "Bell Dancer",
 		"desc": "Fragile and quick, wider pull. Starts with Ash Ring.",
-		"hp": 85.0, "speed": 108.0, "damage_mult": 0.95, "area_mult": 1.0, "magnet": 54.0,
+		"hp": 92.0, "speed": 108.0, "damage_mult": 0.95, "area_mult": 1.0, "magnet": 54.0,
 		"start_weapon": "ash_ring", "cost": 160,
+	},
+	"glass_monk": {
+		"name": "Glass Monk",
+		"desc": "Chains lightning through crowds. Starts with Spark Chain.",
+		"hp": 98.0, "speed": 86.0, "damage_mult": 1.05, "area_mult": 1.05, "magnet": 40.0,
+		"start_weapon": "spark_chain", "cost": 240,
+	},
+	"tide_bearer": {
+		"name": "Tide Bearer",
+		"desc": "Throws returning axes, pulls far. Starts with Cinder Axe.",
+		"hp": 112.0, "speed": 88.0, "damage_mult": 1.0, "area_mult": 1.1, "magnet": 52.0,
+		"start_weapon": "cinder_axe", "cost": 320,
+	},
+	"cinder_acolyte": {
+		"name": "Cinder Acolyte",
+		"desc": "Fragile, fierce, fires all around. Starts with Shard Volley.",
+		"hp": 80.0, "speed": 112.0, "damage_mult": 1.22, "area_mult": 1.0, "magnet": 40.0,
+		"start_weapon": "shard_volley", "cost": 400,
 	},
 }
 
@@ -59,33 +117,57 @@ const WEAPONS := {
 		"name": "Ember Dart",
 		"kind": "projectile",
 		"desc": "Looses burning darts at the nearest echo.",
-		"cooldown": 0.85, "damage": 12.0, "count": 1, "speed": 265.0, "radius": 4.0, "pierce": 0, "spread": 0.0,
-		"per_level": {"cooldown": -0.07, "damage": 4.0, "count_at": {3: 1, 5: 1}, "pierce_at": {4: 1}},
+		"cooldown": 0.78, "damage": 13.0, "count": 1, "speed": 265.0, "radius": 4.0, "pierce": 0, "spread": 0.0,
+		"per_level": {"cooldown": -0.06, "damage": 4.5, "count_at": {3: 1, 5: 1}, "pierce_at": {4: 1}},
 		"evolve": "sun_lance", "evolve_passive": "heat", "evolve_level": 2,
 	},
 	"ash_ring": {
 		"name": "Ash Ring",
 		"kind": "orbit",
 		"desc": "Cinders circle you, scorching what they touch.",
-		"cooldown": 0.0, "damage": 10.0, "count": 2, "radius": 7.0, "orbit_radius": 34.0, "orbit_speed": 2.1,
-		"per_level": {"damage": 4.0, "count_at": {2: 1, 4: 1}, "orbit_radius": 3.0, "orbit_speed": 0.14},
+		"cooldown": 0.0, "damage": 10.0, "count": 2, "radius": 11.0, "orbit_radius": 22.0, "orbit_speed": 2.4,
+		"per_level": {"damage": 4.0, "count_at": {2: 1, 4: 1}, "radius": 0.6, "orbit_speed": 0.22},
 		"evolve": "ash_halo", "evolve_passive": "ash", "evolve_level": 2,
 	},
 	"brick_burst": {
 		"name": "Brick Burst",
 		"kind": "nova",
 		"desc": "A ring of scorched bricks bursts outward.",
-		"cooldown": 3.2, "damage": 14.0, "radius": 44.0,
-		"per_level": {"cooldown": -0.25, "damage": 5.0, "radius": 6.0},
+		"cooldown": 2.8, "damage": 16.0, "radius": 52.0,
+		"per_level": {"cooldown": -0.22, "damage": 5.5, "radius": 7.0},
 		"evolve": "kiln_quake", "evolve_passive": "stride", "evolve_level": 2,
 	},
 	"kiln_beam": {
 		"name": "Kiln Beam",
 		"kind": "beam",
 		"desc": "A searing line cuts through everything in its path.",
-		"cooldown": 2.8, "damage": 22.0, "radius": 7.0, "length": 240.0,
-		"per_level": {"cooldown": -0.25, "damage": 7.0, "length": 32.0, "radius": 1.0},
+		"cooldown": 2.3, "damage": 26.0, "radius": 8.0, "length": 250.0,
+		"per_level": {"cooldown": -0.2, "damage": 7.0, "length": 30.0, "radius": 1.0},
 		"evolve": "cinder_crown", "evolve_passive": "heat", "evolve_level": 2,
+	},
+	"spark_chain": {
+		"name": "Spark Chain",
+		"kind": "chain",
+		"desc": "Lightning leaps between nearby echoes.",
+		"cooldown": 1.75, "damage": 18.0, "count": 4, "range": 165.0, "radius": 5.0,
+		"per_level": {"cooldown": -0.15, "damage": 6.0, "count_at": {3: 1, 5: 2}, "range": 14.0},
+		"evolve": "storm_loom", "evolve_passive": "heat", "evolve_level": 2,
+	},
+	"cinder_axe": {
+		"name": "Cinder Axe",
+		"kind": "boomerang",
+		"desc": "A thrown kiln axe sweeps out and returns.",
+		"cooldown": 2.2, "damage": 28.0, "count": 1, "speed": 260.0, "radius": 11.0, "range": 170.0, "return_time": 0.6,
+		"per_level": {"cooldown": -0.18, "damage": 9.0, "count_at": {4: 1}, "radius": 1.5},
+		"evolve": "ruin_wheel", "evolve_passive": "grit", "evolve_level": 2,
+	},
+	"shard_volley": {
+		"name": "Shard Volley",
+		"kind": "radial",
+		"desc": "A ring of shards flies in every direction.",
+		"cooldown": 2.0, "damage": 12.0, "count": 10, "speed": 200.0, "radius": 3.2, "pierce": 1,
+		"per_level": {"cooldown": -0.16, "damage": 4.5, "count_at": {3: 2, 5: 2}, "radius": 0.5},
+		"evolve": "nova_choir", "evolve_passive": "tide", "evolve_level": 2,
 	},
 	# Evolved weapons (not offered raw; replace their base weapon in the same slot).
 	"sun_lance": {
@@ -101,7 +183,7 @@ const WEAPONS := {
 		"name": "Ash Halo",
 		"kind": "orbit",
 		"desc": "Evolved. Five heavy cinders orbit far and burn hard.",
-		"cooldown": 0.0, "damage": 26.0, "count": 5, "radius": 10.0, "orbit_radius": 46.0, "orbit_speed": 2.7,
+		"cooldown": 0.0, "damage": 26.0, "count": 5, "radius": 14.0, "orbit_radius": 28.0, "orbit_speed": 2.8,
 		"per_level": {},
 		"evolved": true,
 	},
@@ -121,6 +203,30 @@ const WEAPONS := {
 		"per_level": {},
 		"evolved": true,
 	},
+	"storm_loom": {
+		"name": "Storm Loom",
+		"kind": "chain",
+		"desc": "Evolved. Lightning webs through seven echoes at a time.",
+		"cooldown": 1.25, "damage": 42.0, "count": 7, "range": 210.0, "radius": 6.5,
+		"per_level": {},
+		"evolved": true,
+	},
+	"ruin_wheel": {
+		"name": "Ruin Wheel",
+		"kind": "boomerang",
+		"desc": "Evolved. Three heavy wheels scythe out and back.",
+		"cooldown": 1.9, "damage": 54.0, "count": 3, "speed": 290.0, "radius": 14.0, "range": 210.0, "return_time": 0.65,
+		"per_level": {},
+		"evolved": true,
+	},
+	"nova_choir": {
+		"name": "Nova Choir",
+		"kind": "radial",
+		"desc": "Evolved. Sixteen piercing shards answer every beat.",
+		"cooldown": 1.35, "damage": 30.0, "count": 16, "speed": 240.0, "radius": 5.0, "pierce": 3,
+		"per_level": {},
+		"evolved": true,
+	},
 }
 
 const PASSIVES := {
@@ -128,13 +234,29 @@ const PASSIVES := {
 	"ash": {"name": "Ash", "desc": "+10% area per level.", "max": 5},
 	"stride": {"name": "Stride", "desc": "+6% speed and +14 pickup range per level.", "max": 5},
 	"vitality": {"name": "Vitality", "desc": "+18 max health and heal 18 per level.", "max": 5},
+	"grit": {"name": "Grit", "desc": "-6% damage taken per level.", "max": 5},
+	"tide": {"name": "Tide", "desc": "+12% Echo gain per level.", "max": 5},
 }
 
 const ENEMIES := {
 	"shade": {"name": "Shade", "hp": 14.0, "speed": 34.0, "damage": 6.0, "radius": 7.0, "xp": 1, "echo": 1},
 	"runner": {"name": "Runner", "hp": 9.0, "speed": 58.0, "damage": 5.0, "radius": 5.0, "xp": 1, "echo": 1},
 	"brute": {"name": "Brute", "hp": 60.0, "speed": 24.0, "damage": 12.0, "radius": 11.0, "xp": 3, "echo": 3},
-	"watcher": {"name": "The Watcher", "hp": 900.0, "speed": 26.0, "damage": 16.0, "radius": 20.0, "xp": 20, "echo": 10, "boss": true},
+	"warden": {
+		"name": "The Kiln Warden", "hp": 340.0, "speed": 30.0, "damage": 12.0, "radius": 17.0,
+		"xp": 12, "echo": 8, "boss": true, "boss_rank": 1,
+		"skill": "charge", "skill_cd": 5.2, "skill_power": 130.0,
+	},
+	"choir": {
+		"name": "The Hollow Choir", "hp": 480.0, "speed": 22.0, "damage": 13.0, "radius": 18.0,
+		"xp": 16, "echo": 9, "boss": true, "boss_rank": 2,
+		"skill": "volley", "skill_cd": 3.4, "skill_power": 105.0,
+	},
+	"watcher": {
+		"name": "The Watcher", "hp": 900.0, "speed": 26.0, "damage": 16.0, "radius": 20.0,
+		"xp": 20, "echo": 10, "boss": true, "boss_rank": 3,
+		"skill": "aimed", "skill_cd": 4.2, "skill_power": 120.0,
+	},
 }
 
 const TALENT_BRANCHES := [
@@ -185,6 +307,13 @@ static func weapon_by_id(id: String) -> Dictionary:
 	return WEAPONS.get(id, {})
 
 
+static func arena_by_id(id: String) -> Dictionary:
+	var aid: String = id if ARENAS.has(id) else "dead_mound"
+	var a: Dictionary = ARENAS[aid].duplicate(true)
+	a["id"] = aid
+	return a
+
+
 static func weapon_at_level(id: String, level: int) -> Dictionary:
 	## Resolve a weapon's stats at a given level (1-based).
 	var base: Dictionary = WEAPONS.get(id, {}).duplicate(true)
@@ -213,7 +342,7 @@ static func weapon_at_level(id: String, level: int) -> Dictionary:
 
 static func level_threshold(level: int) -> int:
 	## Echoes needed to go from `level` to `level + 1` (level starts at 1).
-	return 8 + (level - 1) * 6
+	return 7 + (level - 1) * 5
 
 
 static func spawn_interval(t: float) -> float:
@@ -228,7 +357,7 @@ static func enemy_hp_mult(t: float) -> float:
 
 
 static func enemy_damage_mult(t: float) -> float:
-	return 1.0 + (t / 60.0) * 0.04
+	return 1.0 + (t / 60.0) * 0.03
 
 
 static func surge_active(t: float) -> bool:

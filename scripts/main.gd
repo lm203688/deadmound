@@ -25,6 +25,7 @@ var run = null
 var mode := "menu"
 var overlay_kind := ""
 var selected_char := "ash_keeper"
+var selected_arena := "dead_mound"
 var daily_mode := false
 var current_seed := 0
 var result_recorded := false
@@ -54,6 +55,7 @@ var passives_label: Label
 var pause_btn: Button
 var boss_box: Control
 var boss_fill: ColorRect
+var boss_name_label: Label
 var toast_label: Label
 var hint_label: Label
 var menu_daily_btn: Button
@@ -79,6 +81,7 @@ func _ready() -> void:
 	else:
 		meta.load_save()
 	selected_char = meta.last_character if meta.is_char_unlocked(meta.last_character) else "ash_keeper"
+	selected_arena = meta.last_arena if meta.arena_unlocked(meta.last_arena) else "dead_mound"
 	_setup_audio()
 	arena = ArenaView.new()
 	arena.main = self
@@ -353,12 +356,12 @@ func _build_hud() -> void:
 	_top_center_ctrl(boss_box, 78, 240, 26)
 	boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_root.add_child(boss_box)
-	var boss_name := _make_label("THE WATCHER", 10, C_EMBER_HOT)
-	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_outline(boss_name, Color(0.03, 0.02, 0.035, 0.95), 3)
-	boss_name.position = Vector2(0, 0)
-	boss_name.size = Vector2(240, 14)
-	boss_box.add_child(boss_name)
+	boss_name_label = _make_label("THE WATCHER", 10, C_EMBER_HOT)
+	boss_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_outline(boss_name_label, Color(0.03, 0.02, 0.035, 0.95), 3)
+	boss_name_label.position = Vector2(0, 0)
+	boss_name_label.size = Vector2(240, 14)
+	boss_box.add_child(boss_name_label)
 	var boss_bg := ColorRect.new()
 	boss_bg.color = Color("2a1218")
 	boss_bg.position = Vector2(0, 17)
@@ -549,8 +552,10 @@ func _start_run(seed_override: int = -1, force_daily: bool = false) -> void:
 		current_seed = int(randi() & 0x7fffffff)
 	if not meta.is_char_unlocked(selected_char):
 		selected_char = "ash_keeper"
+	if not meta.arena_unlocked(selected_arena):
+		selected_arena = "dead_mound"
 	run = RunScript.new()
-	run.start_run(current_seed, selected_char, meta.bonuses())
+	run.start_run(current_seed, selected_char, meta.bonuses(), selected_arena)
 	mode = "playing"
 	overlay_kind = ""
 	result_recorded = false
@@ -570,13 +575,16 @@ func _start_run(seed_override: int = -1, force_daily: bool = false) -> void:
 	_sfx("levelup", 0.8, -4.0)
 
 
-func debug_start_run(run_seed: int, char_id: String = "ash_keeper") -> void:
+func debug_start_run(run_seed: int, char_id: String = "ash_keeper", arena_id: String = "dead_mound") -> void:
 	selected_char = char_id
+	selected_arena = arena_id if Data.ARENAS.has(arena_id) else "dead_mound"
+	if not meta.is_char_unlocked(selected_char):
+		meta.unlocked_characters.append(selected_char)
 	_start_run(run_seed, false)
 
 
 func _on_play_pressed() -> void:
-	_open_characters()
+	_open_arenas()
 
 
 func _on_daily_pressed() -> void:
@@ -718,7 +726,7 @@ func _finish_run() -> void:
 	drag_vec = Vector2.ZERO
 	if not result_recorded:
 		result_recorded = true
-		meta.record_run(run.victory, run.time, run.shards_earned, run.kills, selected_char)
+		meta.record_run(run.victory, run.time, run.shards_earned, run.kills, selected_char, selected_arena)
 		_refresh_menu()
 		_sfx("victory" if run.victory else "hurt", 0.9, 0.0)
 	_open_result()
@@ -780,9 +788,70 @@ func _on_run_again() -> void:
 	selected_char = ch
 
 
+func _open_arenas() -> void:
+	mode = "arenas"
+	var v := _show_overlay_base("CHOOSE AN ARENA")
+	var sub := _make_label("Win runs to descend deeper. Each arena hunts differently.", 9, C_MUTED)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(sub)
+	for aid in Data.ARENA_ORDER:
+		var a: Dictionary = Data.arena_by_id(aid)
+		var unlocked: bool = meta.arena_unlocked(aid)
+		var mods: PackedStringArray = PackedStringArray()
+		if float(a["enemy_speed"]) != 1.0:
+			mods.append("SPEED x%.2f" % float(a["enemy_speed"]))
+		if float(a["enemy_hp"]) != 1.0:
+			mods.append("TOUGHNESS x%.2f" % float(a["enemy_hp"]))
+		if float(a["enemy_damage"]) != 1.0:
+			mods.append("DAMAGE x%.2f" % float(a["enemy_damage"]))
+		if float(a["echo_mult"]) != 1.0:
+			mods.append("ECHO x%.2f" % float(a["echo_mult"]))
+		if float(a["shard_mult"]) != 1.0:
+			mods.append("SHARDS x%.2f" % float(a["shard_mult"]))
+		var mod_text: String = " · ".join(mods) if mods.size() > 0 else "A BALANCED NIGHT"
+		var status := ""
+		if unlocked:
+			status = "CURRENT  ·  TAP TO DESCEND" if aid == selected_arena else "TAP TO DESCEND"
+		else:
+			status = "LOCKED  ·  WIN %d RUN%s TO UNLOCK" % [int(a["unlock_wins"]), "" if int(a["unlock_wins"]) == 1 else "S"]
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(0, 84)
+		b.focus_mode = Control.FOCUS_NONE
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.text = "%s\n%s\n%s\n%s" % [str(a["name"]).to_upper(), a["desc"], mod_text, status]
+		_style_button(b, 9, unlocked and aid == selected_arena)
+		b.pressed.connect(_on_arena_pressed.bind(aid))
+		v.add_child(b)
+	var back := Button.new()
+	back.text = "BACK"
+	back.custom_minimum_size = Vector2(0, 36)
+	back.focus_mode = Control.FOCUS_NONE
+	_style_button(back, 11)
+	back.pressed.connect(_back_to_menu)
+	v.add_child(back)
+
+
+func _on_arena_pressed(aid: String) -> void:
+	if not Data.ARENAS.has(aid):
+		return
+	if meta.arena_unlocked(aid):
+		selected_arena = aid
+		_sfx("pickup", 0.9, -4.0)
+		_open_characters()
+	else:
+		_sfx("hurt", 0.8, -6.0)
+		_show_toast("LOCKED  ·  WIN %d RUN%s FIRST" % [int(Data.ARENAS[aid]["unlock_wins"]), "" if int(Data.ARENAS[aid]["unlock_wins"]) == 1 else "S"], 1.8)
+
+
 func _open_characters() -> void:
 	mode = "characters"
 	var v := _show_overlay_base("CHOOSE A KEEPER")
+	var ar: Dictionary = Data.arena_by_id(selected_arena)
+	var arena_lbl := _make_label("ARENA  ·  %s" % str(ar["name"]).to_upper(), 10, C_TEAL)
+	arena_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(arena_lbl)
 	var shard_lbl := _make_label("SHARDS  %d" % meta.shards, 10, C_EMBER_HOT)
 	shard_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(shard_lbl)
@@ -792,26 +861,27 @@ func _open_characters() -> void:
 		var cost: int = int(c["cost"])
 		var status := ""
 		if unlocked:
-			status = "SELECTED  ·  TAP TO BEGIN" if cid == selected_char else "TAP TO BEGIN"
+			status = "SELECTED · TAP TO BEGIN" if cid == selected_char else "TAP TO BEGIN"
 		else:
-			status = "LOCKED  ·  %d SHARDS TO UNLOCK" % cost
+			status = "LOCKED · %d SHARDS TO UNLOCK" % cost
+		var start_w: String = str(Data.weapon_by_id(str(c["start_weapon"])).get("name", ""))
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(0, 98)
+		b.custom_minimum_size = Vector2(0, 62)
 		b.focus_mode = Control.FOCUS_NONE
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.text = "%s\n%s\nHP %d  ·  SPEED %d  ·  POWER %.2fx  ·  PICKUP %d\n%s" % [
-			c["name"], c["desc"], int(c["hp"]), int(c["speed"]), float(c["damage_mult"]), int(c["magnet"]), status
+		b.text = "%s  ·  %s\n%s  ·  HP %d SPD %d PWR %.2fx\n%s" % [
+			c["name"], start_w, c["desc"], int(c["hp"]), int(c["speed"]), float(c["damage_mult"]), status
 		]
-		_style_button(b, 10, unlocked and cid == selected_char)
+		_style_button(b, 9, unlocked and cid == selected_char)
 		b.pressed.connect(_on_character_pressed.bind(cid))
 		v.add_child(b)
 	var back := Button.new()
 	back.text = "BACK"
-	back.custom_minimum_size = Vector2(0, 38)
+	back.custom_minimum_size = Vector2(0, 36)
 	back.focus_mode = Control.FOCUS_NONE
 	_style_button(back, 11)
-	back.pressed.connect(_back_to_menu)
+	back.pressed.connect(_open_arenas)
 	v.add_child(back)
 
 
@@ -885,10 +955,11 @@ func _open_howto() -> void:
 		"• Your weapons fight on their own. Collect embers dropped by fallen echoes.\n" +
 		"• Embers fill your level bar — each level offers one of three gifts.\n" +
 		"• Weapon gifts reach Lv 5; pair them with the right passive at rank 2 to EVOLVE.\n" +
-		"• Collect 40 Echo to trigger the Echo Tide: it wipes every lesser enemy and wounds the Watcher.\n" +
-		"• At 2:00, 4:00 and 6:00 the mound surges with a burst of enemies.\n" +
-		"• At 7:00 the Watcher rises. Fell it, or outlast the night until 8:00.\n" +
-		"• Shards persist between runs to unlock permanent talents and two more Keepers.\n" +
+		"• Collect 40 Echo to trigger the Echo Tide: it wipes every lesser enemy and wounds every boss.\n" +
+		"• At 2:00, 4:00 and 6:00 the arena surges. Bosses rise at 2:30 (Kiln Warden), 5:15 (Hollow Choir) and 7:00 (The Watcher).\n" +
+		"• Fell the Watcher, or outlast the night until 8:00.\n" +
+		"• Seven base arms, each with an evolution. Chain lightning, returning axes and radial volleys reward mixing passives like Grit and Tide.\n" +
+		"• Win runs to unlock four arenas and six Keepers. Shards buy permanent talents.\n" +
 		"• Daily Night uses the same seed for every keeper on the same date.",
 		10, C_CREAM
 	)
@@ -1003,8 +1074,15 @@ func _drain_run_events() -> void:
 				_show_toast("THE MOUND STIRS", 1.5)
 				_sfx("boss", 1.15, -4.0)
 			"boss":
-				_show_toast("THE WATCHER HAS RISEN", 2.4)
+				var bname: String = str(Data.ENEMIES.get(run.last_boss_type, {}).get("name", "A WARDEN")).to_upper()
+				_show_toast("%s RISES" % bname, 2.2)
 				_sfx("boss", 0.85, 0.0)
+			"elite_down":
+				var ed_name: String = ""
+				if run.boss_ids_defeated.size() > 0:
+					ed_name = str(Data.ENEMIES.get(str(run.boss_ids_defeated.back()), {}).get("name", "")).to_upper()
+				_show_toast("%s FALLS" % ed_name if ed_name != "" else "A BOSS FALLS", 1.8)
+				_sfx("echo", 0.8, -2.0)
 			"boss_down":
 				_show_toast("THE WATCHER FALLS", 1.8)
 			"evolved":
@@ -1045,14 +1123,17 @@ func _refresh_hud(full: bool = false) -> void:
 	passives_label.text = "   ".join(pparts)
 	# boss bar
 	var boss: Dictionary = {}
+	var boss_rank: int = -1
 	for e in run.enemies:
-		if bool(e.get("boss", false)):
+		if bool(e.get("boss", false)) and int(e.get("boss_rank", 0)) > boss_rank:
 			boss = e
-			break
+			boss_rank = int(e.get("boss_rank", 0))
 	if not boss.is_empty():
 		boss_box.visible = true
 		var br: float = clampf(float(boss["hp"]) / max(1.0, float(boss["max_hp"])), 0.0, 1.0)
 		boss_fill.size.x = 240.0 * br
+		var bd: Dictionary = Data.ENEMIES.get(str(boss["type"]), {})
+		boss_name_label.text = str(bd.get("name", "BOSS")).to_upper()
 	else:
 		boss_box.visible = false
 
@@ -1088,7 +1169,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_open_pause()
 			elif mode == "paused":
 				_resume_run()
-			elif mode in ["characters", "talents", "howto"]:
+			elif mode == "characters":
+				_open_arenas()
+			elif mode in ["arenas", "talents", "howto"]:
 				_back_to_menu()
 			get_viewport().set_input_as_handled()
 			return

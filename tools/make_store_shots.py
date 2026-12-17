@@ -21,10 +21,10 @@ SANS_BOLD = "/usr/share/fonts/truetype/lato/Lato-Bold.ttf"
 
 SHOTS = [
     ("04-watcher.png", "Seven minutes in,\nthe Watcher wakes."),
-    ("03-level-up.png", "Every level.\nOne gift from the ash."),
+    ("11-brick-kiln.png", "Three bosses.\nFourteen arms to answer."),
     ("05-echo-tide.png", "Fill the echo.\nTear the night open."),
-    ("08-keepers.png", "Three keepers.\nOne buried mound."),
-    ("02-early-run.png", "Four arms.\nEvolve them all."),
+    ("10-arena-select.png", "Four arenas.\nWin to descend deeper."),
+    ("08-keepers.png", "Six keepers.\nOne buried mound."),
     ("06-victory.png", "Dawn is earned.\nNot given."),
 ]
 

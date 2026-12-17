@@ -1,6 +1,6 @@
-# The Hidden Ones: Dead Mound — One-Page GDD (v0.1, vertical slice)
+# The Hidden Ones: Dead Mound — One-Page GDD (v0.2, M1 content)
 
-**Pitch:** The Dead Mound was not burned by war — a silent pulse erased a whole city in one breath, and the embers remember. Hold the mound for eight minutes, chain echoes into a clearing tide, evolve four lines of fire, and face the Watcher before dawn.
+**Pitch:** The Dead Mound was not burned by war — a silent pulse erased a whole city in one breath, and the embers remember. Hold the mound for eight minutes, chain echoes into a clearing tide, evolve seven lines of fire, outfight three bosses, and descend from the Dead Mound into the Brick Kiln, the Drowned Gate and the Hollow Crown.
 
 **Series:** G01 of the second *Hidden Ones* slate (source hook: Mohenjo-daro / "the mound of the dead" as a failed resonance ignition). Companion to *Hidden Ones: Low Tide* (App ID 6848390054).
 
@@ -9,63 +9,68 @@
 ## Core loop (30 seconds to fun)
 1. **Move only.** Drag anywhere on the arena (touch) or WASD / arrows (desktop). All weapons fire automatically at the nearest echo.
 2. **Collect embers** dropped by fallen enemies (magnet radius ~38 px). Embers fill the level bar and the 40-point Echo meter.
-3. **Level up → choose 1 of 3.** Gifts: new weapon, weapon level (to Lv 5), passive rank, heal (fallback), or an evolution.
-4. **Evolve:** base weapon Lv 5 + its partner passive at rank 2 → evolved weapon replaces it in the slot. Evolved weapons are never offered raw.
-5. **Echo Tide:** at 40 Echo, wipe every non-boss enemy, deal 180 to the Watcher, heal 10 HP.
-6. **Survive.** Surges at 2:00, 4:00, 6:00 (12 s density spike + ring burst). Watcher spawns at 7:00; kill it or reach 8:00.
-7. **Meta:** shards from every run fund 6 talent branches × 10 ranks (60 nodes) and unlock two extra keepers. Daily Night replays a date-seeded run.
+3. **Level up → choose 1 of 3 weighted gifts.** New weapon, weapon upgrade (to Lv 5), passive rank, heal, or an evolution. The roll is weighted: evolution x8, owned-weapon upgrade x1.6, matching evolution passive x1.5 (otherwise x1.0), new weapon x1.05 below 3 arms (x0.62 after), heal x1.8 under 50% HP (x0.3 otherwise). Choices are drawn without replacement.
+4. **Evolve:** base weapon Lv 5 + its partner passive at rank 2 → evolved weapon replaces it in the same slot. Evolved weapons are never offered raw. Max 5 weapon slots, passive max 5.
+5. **Echo Tide:** at 40 Echo, wipe every non-boss enemy, deal 180 to **every boss** on the field, heal 14 HP.
+6. **Survive.** Surges at 2:00, 4:00, 6:00 (12 s density spike + ring burst). Bosses at 2:30 (Kiln Warden), 5:15 (Hollow Choir), 7:00 (The Watcher). Fell the Watcher, or reach 8:00.
+7. **Ascend.** Wins unlock arenas (1 / 2 / 3 wins). Shards fund 6 talent branches × 10 ranks (60 nodes) and unlock five more Keepers. Daily Night replays a date-seeded run.
 
-## Slice content (implemented)
+## M1 content (implemented)
 | System | Content |
 |---|---|
-| Keepers | **Ash Keeper** (HP 100, speed 92, 1.00× dmg, 1.00× area, magnet 38; Ember Dart) · **Brickwright** (130 / 82 / 1.15× / 1.12× / 34; Brick Burst; 80 shards) · **Bell Dancer** (85 / 108 / 0.95× / 1.00× / 54; Ash Ring; 160 shards) |
-| Weapons | Projectile **Ember Dart** → **Sun Lance** (3 lances, pierce 3, blast 24); Orbit **Ash Ring** → **Ash Halo** (5 orbs, 26 dmg); Nova **Brick Burst** → **Kiln Quake** (86 radius, 42 dmg); Beam **Kiln Beam** → **Cinder Crown** (380 length, 58 dmg). Base weapons scale 5 levels; max 5 weapon slots. |
-| Passives | Heat (+12% dmg/lvl), Ash (+10% area/lvl), Stride (+6% speed, +14 pickup/lvl), Vitality (+18 max HP, heal 18/lvl). Max rank 5. |
-| Enemies | Shade (14 HP, 34 spd, 6 dmg), Runner (9 HP, 58 spd, 5 dmg), Brute (60 HP, 24 spd, 12 dmg, 3 XP/3 Echo), **The Watcher** boss (900 HP, 26 spd, 16 dmg, 20 XP/10 Echo). HP scales with time: `1 + (t/60)·0.13 + (t/120)^1.35·0.05`; damage `1 + (t/60)·0.04`. |
+| Keepers | **Ash Keeper** (HP 100, spd 92, 1.00× dmg, 1.00× area, magnet 38; Ember Dart; free) · **Brickwright** (130/82/1.15×/1.12×/34; Brick Burst; 80) · **Bell Dancer** (92/108/0.95×/1.00×/54; Ash Ring; 160) · **Glass Monk** (98/86/1.05×/1.05×/40; Spark Chain; 240) · **Tide Bearer** (112/88/1.00×/1.10×/52; Cinder Axe; 320) · **Cinder Acolyte** (80/112/1.22×/1.00×/40; Shard Volley; 400) |
+| Base weapons | Projectile **Ember Dart** (0.78 s cd, 13 dmg, 1 dart; lvl +cd/+/dmg; Lv3 & Lv5 +1 dart; Lv4 pierce +1) → Sun Lance. Orbit **Ash Ring** (10 dmg, 2 orbs r11 at ring 22, 2.4 rad/s; +4 dmg/lvl, Lv2/Lv4 +1 orb, radius +0.6, speed +0.22) → Ash Halo. Nova **Brick Burst** (2.8 s, 16 dmg, r52; −0.22 s/+5.5/+7 r) → Kiln Quake. Beam **Kiln Beam** (2.3 s, 26 dmg, width 8, len 250) → Cinder Crown. Chain **Spark Chain** (1.75 s, 18 dmg, 4 jumps, range 165; jumps chain up to 72% range) → Storm Loom. Boomerang **Cinder Axe** (2.2 s, 28 dmg, 1 axe, speed 260, r11, out 0.6 s then home at 1.15× speed; hits each enemy once per throw) → Ruin Wheel. Radial **Shard Volley** (2.0 s, 12 dmg, 10 shards, speed 200, r3.2, pierce 1) → Nova Choir. |
+| Evolutions | **Sun Lance** (3 piercing lances, blast 24/14) · **Ash Halo** (5 orbs r14 at ring 28, 26 dmg) · **Kiln Quake** (r86, 42 dmg) · **Cinder Crown** (width 15, len 380, 58 dmg) · **Storm Loom** (1.25 s, 42 dmg, 7 jumps, 210 range) · **Ruin Wheel** (1.9 s, 54 dmg, 3 wheels, speed 290) · **Nova Choir** (1.35 s, 30 dmg, 16 shards, pierce 3). |
+| Passives | Heat (+12% dmg), Ash (+10% area), Stride (+6% speed, +14 magnet), Vitality (+18 max HP, heal 18), **Grit** (−6% damage taken, floored at 20%), **Tide** (+12% Echo gain). Max 5 each. |
+| Lesser enemies | Shade (14 HP, 34 spd, 6 dmg), Runner (9 HP, 58 spd, 5 dmg), Brute (60 HP, 24 spd, 12 dmg, 3 XP/3 Echo). Enemies settle on a contact ring (radius + 8) and strike every 0.85 s. HP scales `1 + (t/60)·0.13 + (t/120)^1.35·0.05`; damage `1 + (t/60)·0.03`. |
+| Bosses | **Kiln Warden** (2:30; 340 HP, spd 30, 12 dmg, rank 1) — telegraphs 0.9 s then charges at 130 speed, 5.2 s cadence. **Hollow Choir** (5:15; 480 HP, spd 22, 13 dmg, rank 2) — 3.4 s cadence, 8-way volley of 105-speed shots (0.65× dmg). **The Watcher** (7:00; 900 HP, spd 26, 16 dmg, rank 3) — 4.2 s cadence, 3-shot aimed fan ±0.22 rad at 120 speed (0.6× dmg). Enemy shots are capped at 140, expire after ~3.6–3.8 s, and are drawn as ember cores with a red halo. Killing an early boss emits an elite-down event, pulses a small clear ring and pays +2 shards; killing the Watcher wins. |
+| Arenas | **The Dead Mound** (0 wins; baseline). **The Brick Kiln** (1 win; enemy speed ×1.08, shards ×1.15). **The Drowned Gate** (2 wins; enemy HP ×1.10, Echo gain ×1.15, shards ×1.15). **The Hollow Crown** (3 wins; speed ×1.05, HP ×1.05, damage ×1.10, shards ×1.30). Each has its own ground palette, grid tint, accent, fog and props (tombs / kiln arches / pools & reeds / columns & crown sigil). |
 | Run structure | 8:00 total. Spawn interval 1.35→0.32 s; 2× spawns after 4:00; surge = ×0.45 interval +4 extra per tick + 16–24 ring burst. Max 220 enemies alive. |
-| Level curve | Threshold `8 + (level−1)·6` resonance; +6% max HP heal per level. |
-| Echo Tide | 40 Echo → full-screen wipe of non-bosses (counts as kills, no drops), −180 boss HP, +10 HP, 0.6 s ring FX. |
+| Level curve | Threshold `7 + (level−1)·5` resonance; +6% max HP heal per level. |
+| Shard payout | `(base + kills/14 + time/45 + echo_clears·3 + 2·extra_bosses) × (1 + Fortune) × arena.shard_mult`, base 12 win / 3 loss; the winning Watcher kill is not double-counted as an extra boss. |
 | Talents | Might +4% dmg, Haste +2% speed, Reach +4% area, Vigor +6 max HP, Pull +5 pickup, Fortune +5% shards per rank. Cost `10 + rank·8 + (rank/3)·6`; 10 ranks each. |
-| Meta save | `user://dead_mound_save.json` v1: shards, talent ranks, unlocked keepers, runs, victories, best time/kills, last keeper. Invalid data clamped on load. |
-| Modes | Title, Play (keeper select), Daily Night (date seed), Echo Talents, How to Play, Pause, Level-up, Result. |
-| Session | 8 minutes per run; 3–5 runs to unlock first keeper and see evolutions. |
+| Meta save | `user://dead_mound_save.json` v2: shards, talent ranks, unlocked keepers, runs, victories, best time/kills, last keeper, last arena. v1 saves load and default `last_arena` to dead_mound; invalid or locked arena ids clamp to dead_mound. |
+| Modes | Title, Arena select, Keeper select, Daily Night (date seed), Echo Talents, How to Play, Pause, Level-up, Result. |
+| Session | 8 minutes per run; first Keeper unlocks after ~2–3 runs, all arenas after three wins. |
 
 ## Controls & UX
-- Touch drag anywhere in the arena creates a floating virtual stick (dead zone ~7 px, full throttle at 42 px). Desktop: WASD / arrows. Esc pauses; 1/2/3 pick level-up cards.
-- HUD: HP bar, Echo meter, timer, level, kills, weapon list (★ marks evolved), passive list, boss bar, toast line.
+- Touch drag anywhere in the arena creates a floating virtual stick (dead zone ~7 px, full throttle at 42 px). Desktop: WASD / arrows. Esc pauses; 1/2/3 pick level-up cards; Esc backs out of keeper select to arena select.
+- HUD: HP bar, Echo meter, timer, level, kills, weapon list (★ marks evolved), passive list, boss bar naming the strongest living boss (Watcher > Choir > Warden), toast line.
+- Play flow: PLAY → Choose an Arena (4 rows with modifiers and lock status) → Choose a Keeper (6 compact rows showing starter weapon, stats, lock cost) → run.
 - Mobile-first thumb reach: pause top-right, pause menu has Resume / Restart / Abandon. No mid-run menus except pause.
-- Accessibility: large readable type at base sizes; enemy silhouettes distinct by shape (hooded shade, lean runner, square brute, many-eyed Watcher) as well as colour; hurt flash + low-HP red vignette. No flashing above ~3 Hz. Reduce-motion and color-blind audit are backlog items.
+- Accessibility: large readable type at base sizes; enemy silhouettes distinct by shape (hooded shade, lean runner, square brute, furnace Warden, triple-masked Choir, many-eyed Watcher) as well as colour; shots have a bright core + halo; hurt flash + low-HP red vignette. No flashing above ~3 Hz. Reduce-motion and color-blind audit are backlog items.
 
 ## Narrative frame
-- **World:** a buried brick city under an ash mound; after dark the mound "breathes" and the burned residents rise as silhouettes.
-- **Player:** a Keeper carrying an ember lantern (Ash Keeper), a kiln-brick shield (Brickwright), or a bronze bell (Bell Dancer).
+- **World:** a buried brick city under an ash mound; after dark the mound "breathes" and the burned residents rise as silhouettes. Deeper down sit the old kilns, the drowned river gate, and the hollow court of the crown.
+- **Player:** a Keeper carrying an ember lantern (Ash Keeper), a kiln-brick shield (Brickwright), a bronze bell (Bell Dancer), glass prayer beads (Glass Monk), a returning tide-axe (Tide Bearer) or a fan of cinder shards (Cinder Acolyte).
 - **Truth beats (later chapters):** the city was not destroyed by an enemy; its own resonance engine was fired once to hold "the hidden ones" below, and the Watcher is what remains of the keeper who turned the key. Every night you repeat the ignition and hold the door.
 - **Tone:** gothic, warm embers against cold ash; no gore — defeated enemies burst into brick dust and embers. Designed for 12+.
 
 ## Art & audio direction
-- **Palette:** void `#0a080c`, ash ground `#141118`, brick `#4a2f2c`, ember `#ff8a3d` / hot `#ffc06a`, cream `#f2e6cf`, teal `#74d6c4` (echo/tide), danger `#e2483d`, Watcher violet `#3c2a4d`.
-- **Art:** all gameplay is drawn in code with Godot canvas primitives (`arena_view.gd`) at crisp nearest-neighbour 2× on the 720×1280 capture lane: layered ash tiles, deterministic cracks, tombstone props, brick border, warm player light, glowing arms, silhouettes with glowing eyes. Icon is a generated 1024² emblem (mound + stone arch + Watcher eye, `tools/gen_assets.py`).
-- **VFX:** nova/blast/surge/echo-tide rings, beam glow lines, death dust puffs, low-HP edge pulse, surge red tint, drifting menu embers.
-- **Audio (slice):** 7 procedural SFX (`hit`, `pickup`, `levelup`, `echo`, `hurt`, `boss`, `victory`) synthesized in Python; no licensed assets. Sound toggle mutes Master bus. Full soundtrack target: industrial drums + tabla + low drone that accelerates with kill density, bell theme on boss (not in slice).
+- **Palette:** void `#0a080c`, ember `#ff8a3d` / hot `#ffc06a`, cream `#f2e6cf`, teal `#74d6c4`, danger `#e2483d`; four arena themes — Dead Mound (ash ground `#141118`, brick wall `#4a2f2c`), Brick Kiln (warm brown `#1b120e`, kiln wall `#6b3a22`, ember accents `#ff9a4a`), Drowned Gate (teal-black `#0f1719`, wall `#314a4c`, accent `#74d6c4`), Hollow Crown (violet `#15101c`, wall `#4e3a61`, accent `#d7a3ff`).
+- **Art:** all gameplay is drawn in code with Godot canvas primitives (`arena_view.gd`): themed ground tiles, deterministic cracks, per-arena props, brick borders, warm player light, per-Keeper trim colours, glowing arms, silhouettes with glowing eyes, spinning axe boomerangs, lightning polylines, charge telegraph lines, shot orbs. Icon is a generated 1024² emblem (mound + stone arch + Watcher eye, `tools/gen_assets.py`).
+- **VFX:** nova/blast/surge/echo-tide rings, beam glow lines, chain lightning (glow + white core), telegraph charge line, death dust puffs, low-HP edge pulse, surge fog tint per theme, drifting menu embers.
+- **Audio (M1):** 7 procedural SFX (`hit`, `pickup`, `levelup`, `echo`, `hurt`, `boss`, `victory`) synthesized in Python; no licensed assets. Sound toggle mutes Master bus. Full soundtrack target: industrial drums + tabla + low drone that accelerates with kill density, bell theme on boss (not in build).
 
 ## Technical architecture
 - **Engine:** Godot 4.8, GL Compatibility, `canvas_items` stretch, `expand` aspect, portrait. Base 360×640, window override 720×1280.
-- **Data layer (`dead_mound_data.gd`):** constants, palette, characters, weapons (levels resolved by `weapon_at_level`), passives, enemies, talent table, growth/spawn formulas, FNV-1a seed hash + daily seed.
-- **Rules layer (`run_state.gd`):** pure `RefCounted`, seeded `RandomNumberGenerator`, fixed `step(dt, move_dir)`; no engine nodes. Spawning, weapon firing (projectile/orbit/nova/beam), collisions, pickups, level thresholds, 3-choice roll + apply, evolutions, surges, boss, Echo Tide, end-of-run shard formula, event queue. All randomness flows through one RNG in deterministic order.
-- **Meta layer (`meta_state.gd`):** shards, talents, unlocks, bests, JSON save/load with clamping, bonuses for run start.
-- **Presentation (`main.gd` + `arena_view.gd`):** main builds HUD/menu/overlays in code, owns mode state machine (`menu / playing / levelup / paused / result / characters / talents / howto`), input and audio; arena draws camera-clamped world + entities + FX + menu backdrop.
+- **Data layer (`dead_mound_data.gd`):** constants, palette, 4 arenas + `arena_by_id`, 6 characters, 14 weapons (levels resolved by `weapon_at_level`), 6 passives, 6 enemies/bosses, `BOSS_SCHEDULE`, talent table, growth/spawn formulas, FNV-1a seed hash + daily seed.
+- **Rules layer (`run_state.gd`):** pure `RefCounted`, seeded `RandomNumberGenerator`, fixed `step(dt, move_dir)`; no engine nodes. Spawning, scheduled bosses with skills (`charge`, `volley`, `aimed`), enemy shots, weapon firing (projectile/orbit/nova/beam/chain/boomerang/radial), contact-ring movement, collisions, pickups, level thresholds, weighted 3-choice roll + apply, evolutions, surges, Echo Tide vs all bosses, arena-scaled stats/rewards, end-of-run shard formula, event queue. All randomness flows through one RNG in deterministic order.
+- **Meta layer (`meta_state.gd`):** shards, talents, unlocks, `last_arena`, `arena_unlocked(id)` by career victories, `unlocked_arena_count()`, bests, JSON save/load v2 with clamping, bonuses for run start.
+- **Presentation (`main.gd` + `arena_view.gd`):** main builds HUD/menu/overlays in code, owns mode state machine (`menu / arenas / characters / playing / levelup / paused / result / talents / howto`), input and audio; arena draws camera-clamped world + themed ground/props + entities + shots + FX + menu backdrop.
 - **Engine config gotcha:** `project.godot` reads `window/size/window_width_override` etc.; tests run headless with `-s`.
-- **Tests:** `tests/test_rules.gd` — 182 checks: data integrity, 60 talent nodes, daily seed determinism, movement/clamping, spawning, damage/drop/pickup, contact damage, level-up + multi-level choice queue, apply/validate, heal, echo clear + boss chunk, surge schedule, evolution, passives, boss spawn/kill/victory, defeat, 8-minute buffed timeline, seeded determinism + divergence, meta buy/unlock/caps/forged save/reset. `tests/test_playthrough.gd` — 84 checks driving the real `Main.tscn`: boot state, sound toggle, how-to + Esc, keeper select → run start, touch drag move/stop, live simulation, forced level-up via pickup + key 1, pause freeze/resume, boss spawn → kill → result, single-record guard, run-again, defeat, talents purchase, keeper unlock/insufficient, talent bonus applied, daily seed, pause abandon, resize hook.
-- **Capture & CI:** `scripts/capture_shots.gd` drives deterministic states (menu, early run, level-up, evolved build vs Watcher, Echo Tide, victory, talents, keepers, how-to) at 720×1280, 1320×2868 and 2064×2752; `.github/workflows/ci.yml` downloads Godot 4.8, imports, runs both suites, captures all three canvases under Xvfb, composes store shots, uploads artifacts.
+- **Tests:** `tests/test_rules.gd` — **543 checks**: data integrity (6 Keepers, 14 weapons, 6 passives, 6 enemies, 4 arenas, schedule, evolutions, scaling), movement/clamping, spawning, damage/drop/pickup, contact damage, level-up + multi-level choice queue, heal, echo clear vs all three bosses, surge schedule, evolution, passives incl. Grit/Tide, weighted candidate pool (evolve weight dominance, no duplicates, no raw evolved), boss spawn/kill for each boss (early bosses don't end the run; Watcher does), boss skills (charge, volley, aimed, shot hit/expiry/cap), arena modifiers & shard/echo scaling, new weapon behaviours (chain jumps, boomerang return, radial fan, evolved stats), defeat, 8-minute buffed timeline with all 3 bosses and 7 weapons, seeded determinism + divergence, meta buy/unlock/caps/forged save/arena unlock/fallback/reset. `tests/test_playthrough.gd` — **106 checks** driving the real `Main.tscn`: boot state, sound toggle, how-to + Esc, arena select (locked rejected, ESC from keepers returns), Keeper select → run start, touch drag move/stop, live simulation, forced level-up via pickup + key 1, pause freeze/resume, Watcher spawn → kill → result, single-record guard, run-again, defeat, arena unlock after win, Brick Kiln run with early Warden kill (bar name, elite toast, run continues), talents purchase, Keeper unlock/insufficient, talent bonus applied, daily seed in selected arena, pause abandon, resize hook.
+- **Capture & CI:** `scripts/capture_shots.gd` drives deterministic states (menu, early run, level-up, 4-evolution build vs Watcher, Echo Tide, victory, talents, keepers, how-to, arena select, Brick Kiln Warden+Choir with Storm Loom/Ruin Wheel, Drowned Gate Nova Choir, Hollow Crown Watcher+Choir) at 720×1280, 1320×2868 and 2064×2752; `.github/workflows/ci.yml` downloads Godot 4.8, imports, runs both suites, captures all three canvases under Xvfb, composes store shots (Watcher / Warden+Choir / Echo Tide / Arena select / Keepers / Victory), uploads artifacts.
 - **iOS export preset:** `export_presets.cfg` (bundle `com.lixing.deadmound`, team `98KA35Y747`, v1.0 build 1, min iOS 16.0, export-project-only). Archive/upload pipeline not wired yet.
 
 ## Tuning & validation
-- Headless kiting-bot sweep (3 keepers × 5 seeds): 12/15 wins after tuning (initial pass was 2/15; changes: contact damage reduced to 6/5/12/16, contact cooldown 0.8→0.85 s, +6% max-HP heal on level-up, +10 HP on Echo Tide). Deaths cluster at 2:00 and 4:00 surges.
-- Full 8-minute buffed run test verifies spawned timeline without null errors; boss typically dies ~438–451 s with an evolved 4-weapon build (4–5 s into the boss phase).
+- Headless kiting-bot sweep (0 talents, 6 Keepers × 5 seeds = 30 runs, 0.05 s steps, greedy weighted picker that sweeps embers): **20/30 wins overall**; The Dead Mound (3 Keepers) **11/15 (73%)**; deeper arenas with zero meta progression **9/15**: Brick Kiln 3/5 (Glass Monk) + 4/5 (Tide Bearer), Drowned Gate 2/5 (Cinder Acolyte). M1 fixes found by the sweep: enemies now stop on a contact ring instead of overlapping the keeper (orbit weapons were whiffing), orbit radii re-fit to the ring, base arms buffed ~10–25%, level curve softened from `8+6(n−1)` to `7+5(n−1)`, enemy damage drift from 0.04 to 0.03 per minute, Warden charge speed 150→130 and cadence 4.5→5.2 s, Choir HP 520→480, Echo Tide heal 10→14.
+- Full 8-minute buffed run test verifies the three-boss timeline and all seven weapon kinds without null errors.
 
-## Roadmap (slice → 1.0)
-1. **M1 content:** add 2 keepers, 2 base weapons + evolutions (target 12+ weapons for premium price), 2 bosses, 2 arena variants (brick kiln / river gate), post-8:00 endless mode.
-2. **Feel/polish:** hit-stop + screen shake (off under reduced motion), heat-haze shader on surge, dynamic drum/drone music track, weapon evolution banners, first-run onboarding card.
-3. **Accessibility/settings:** reduce-motion, high-contrast silhouette toggle, larger HUD scale, haptics; persistent sound toggle; resume-mid-run? (decide).
-4. **Platform:** iOS export lane → Simulator screenshots → real-device pass → ASC app record, metadata, privacy questionnaire, supply (exclude mainland China), TestFlight internal, review submission.
-5. **Portfolio ops:** GitHub Pages landing + privacy + support, 6 iPhone + 6 iPad store shots (already composed for the slice), daily seed validation.
+## Roadmap (M1 → 1.0)
+1. ~~**M1 content:** 2 more keepers, 3 base weapons + evolutions (14 total), 2 more bosses, 4 arenas.~~ **Done.**
+2. **M2 content:** endless / post-8:00 "deep descent" layer or second difficulty tier; per-arena unlock cosmetics; a 15th+ weapon line if the store copy wants a bolder number; weapon-evolution banners.
+3. **Feel/polish:** hit-stop + screen shake (off under reduced motion), heat-haze shader on surge, dynamic drum/drone music track, first-run onboarding card.
+4. **Accessibility/settings:** reduce-motion, high-contrast silhouette toggle, larger HUD scale, haptics; persistent sound toggle.
+5. **Platform:** iOS export lane → Simulator screenshots → real-device pass → ASC app record, metadata, privacy questionnaire, supply (exclude mainland China), TestFlight, review submission.
+6. **Portfolio ops:** GitHub Pages landing + privacy + support (updated for M1), 6 iPhone + 6 iPad store shots recomposed for M1.
